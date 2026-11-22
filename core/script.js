@@ -47,7 +47,8 @@ function freshState(){
     events: [],        // événements planifiés {id, name, date:"YYYY-MM-DD", time, place, cost, note, status:"prevu"|"annule"}
                        //   payé -> une dépense portant eventId est créée
     notes: [],         // post-it {id, text (1re ligne = titre), color, pinned, createdAt, updatedAt}
-    plans: [],         // objectifs perso {id, title, why, measure:{target, unit}, logs:[{id, date, amount}], createdAt, doneAt}
+    plans: [],         // objectifs perso {id, title, why, measure:{target, unit} | null, logs:[{id, date, amount}], createdAt, doneAt}
+                       //   measure = null -> objectif simple, sans suivi des heures : on le marque atteint à la main
                        //   (ex : 5000 h ; chaque jour on ajoute son temps, la date de fin est prévue d'après le rythme)
   };
 }
@@ -1144,8 +1145,8 @@ function openNoteSheet(id){
 
 const todayKey = () => dayKey(new Date());
 const dayLabel = k => { const d = keyDate(k); return `${WEEKDAYS[d.getDay()]} ${shortDay(d)}`; };
-// atteint = le total est atteint
-const planDone = p => hasMeasure(p) && measureTotal(p) >= p.measure.target;
+// atteint = le total est atteint (objectif suivi) ou marqué atteint à la main (objectif simple)
+const planDone = p => hasMeasure(p) ? measureTotal(p) >= p.measure.target : !!p.doneAt;
 /* ----- Un objectif = un total à atteindre (ex : 5000 h) : on ajoute chaque jour ce qu'on a fait ----- */
 const hasMeasure   = p => !!(p.measure && p.measure.target>0);
 const measureTotal = p => (p.logs||[]).reduce((t,l)=>t+l.amount,0);
@@ -1204,11 +1205,12 @@ function renderPlans(){
   const active = plans.filter(p=>!planDone(p)).sort((a,b)=>(eta(a)||"9999").localeCompare(eta(b)||"9999"));
   const done   = plans.filter(planDone).sort((a,b)=>(b.doneAt||"").localeCompare(a.doneAt||""));
   $("#plCount").textContent = active.length;
-  $("#plToday").textContent = `${active.filter(p=>logOn(p,todayKey())>0).length}/${active.length}`;
+  const tracked = active.filter(hasMeasure);
+  $("#plToday").textContent = `${tracked.filter(p=>logOn(p,todayKey())>0).length}/${tracked.length}`;
   $("#plDone").textContent  = done.length;
   if(eventsView==="perso") $("#eventsSub").textContent = active.length
     ? `${active.length} objectif${active.length>1?"s":""} en cours`
-    : "Fixe un total d'heures et ajoute ton temps chaque jour";
+    : "Crée un objectif, avec ou sans suivi des heures";
   $("#plansList").innerHTML = plans.length
     ? (active.length ? active.map(planCard).join("") : `<div class="empty">Tous tes objectifs sont atteints 🎉</div>`)
       + (done.length ? `<div class="section-title">✅ Objectifs atteints</div>` + done.map(planCard).join("") : "")
@@ -1228,8 +1230,11 @@ function planCard(p){
         <button class="iconbtn pl-edit" data-act="edit" aria-label="Modifier l'objectif">✏️</button>
       </div>
     </div>`;
-  if(!ms) return `<div class="card plan" data-id="${p.id}">${head}
-    <div class="small">📏 Touche ✏️ et indique le total à atteindre (ex : 5000 h) pour ajouter ton temps chaque jour.</div></div>`;
+  // objectif simple (sans suivi des heures) : on le marque atteint soi-même
+  if(!ms) return `<div class="card plan${ok?" ok":""}" data-id="${p.id}">${head}
+    ${ok && p.doneAt ? `<div class="small pl-today">✅ Atteint le ${longDay(dayKey(new Date(p.doneAt)))}</div>` : ""}
+    <button class="pl-toggle${ok?" undo":""}" data-act="toggle">${ok ? "↩️ Remettre en cours" : "✅ Marquer comme atteint"}</button>
+  </div>`;
   const u = escapeHtml(p.measure.unit), tot = measureTotal(p), T = p.measure.target, pct = Math.min(100, tot*100/T);
   return `<div class="card plan${ok?" ok":""}" data-id="${p.id}">${head}
     <div class="prog"><div class="head"><span class="name">${fmtQty(tot)} / ${fmtQty(T)} ${u}</span><span class="vals">${fmtPct(pct)}%</span></div>
@@ -1250,6 +1255,10 @@ $("#plansList").addEventListener("click",e=>{
   if(btn.dataset.act==="edit")  return openPlanSheet(p.id);
   if(btn.dataset.act==="stats") return openPlanStats(p.id);
   if(btn.dataset.act==="log") logFromCard(p, card);
+  if(btn.dataset.act==="toggle" && !hasMeasure(p)){
+    p.doneAt = p.doneAt ? "" : todayISO();
+    save(); renderPlans(); toast(p.doneAt ? "🎉 Objectif atteint !" : "Objectif remis en cours");
+  }
 });
 $("#plansList").addEventListener("keydown",e=>{
   if(e.key!=="Enter" || e.target.dataset.act!=="qty") return;
@@ -1416,27 +1425,52 @@ function openPlanSheet(id){
     <input id="plTitle" value="${escapeHtml(p.title)}" placeholder="ex : Maîtriser la guitare" />
     <label class="fld">Pourquoi c'est important (optionnel)</label>
     <input id="plWhy" value="${escapeHtml(p.why||"")}" placeholder="ex : Jouer sur scène avec mes amis" />
+    <label class="fld">Suivi</label>
+    <div class="seg" id="plMode">
+      <button type="button" data-m="h">⏱️ Suivre mes heures</button>
+      <button type="button" data-m="none">✅ Sans suivi</button>
+    </div>
+    <div id="plMeasureBox">
     <label class="fld">📏 Total à atteindre</label>
     <div class="pl-measure">
       <input id="plTarget" inputmode="decimal" value="${p.measure?fmtQty(p.measure.target).replace(/\s/g,""):""}" placeholder="ex : 5000" aria-label="Total à atteindre" />
       <input id="plUnit" value="${escapeHtml(p.measure?p.measure.unit:"h")}" placeholder="h" aria-label="Unité" />
     </div>
     <div class="small" style="margin-top:6px;">Chaque jour tu ajoutes ton temps : la date de fin se calcule toute seule et se rapproche quand tu travailles plus.</div>
+    </div>
+    <div class="small" id="plNoneHint" style="margin-top:2px;">Pas d'heures à ajouter : tu marques l'objectif comme atteint quand c'est fait.</div>
     <div style="height:14px;"></div>
     <button class="btn" id="plSave">Enregistrer</button>
     ${isNew?"":`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="plDel">🗑 Supprimer l'objectif</button></div>`}
   `);
   setTimeout(()=>{ const t=$("#plTitle"); if(t && isNew) t.focus(); },120);
+  // avec ou sans suivi des heures (un objectif existant sans total est « sans suivi »)
+  let mode = isNew || p.measure ? "h" : "none";
+  const setMode = m => {
+    mode = m;
+    $$("#plMode button").forEach(b=>b.classList.toggle("on", b.dataset.m===m));
+    $("#plMeasureBox").style.display = m==="h" ? "" : "none";
+    $("#plNoneHint").style.display   = m==="h" ? "none" : "";
+  };
+  $$("#plMode button").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.m)));
+  setMode(mode);
   $("#plSave").addEventListener("click",()=>{
     const title = $("#plTitle").value.trim();
     if(!title){ shake($("#plTitle")); return; }
-    const target = parseQty($("#plTarget").value.replace(/\s/g,""));
-    if(!(target>0)){ shake($("#plTarget")); return; }
-    const why = $("#plWhy").value.trim(), measure = {target, unit:$("#plUnit").value.trim() || "h"};
+    let measure = null;
+    if(mode==="h"){
+      const target = parseQty($("#plTarget").value.replace(/\s/g,""));
+      if(!(target>0)){ shake($("#plTarget")); return; }
+      measure = {target, unit:$("#plUnit").value.trim() || "h"};
+    }
+    const why = $("#plWhy").value.trim();
+    // passage suivi -> sans suivi : l'objectif repart « en cours » (les heures restent gardées)
+    const wasTracked = !isNew && hasMeasure(p);
     if(isNew) S.plans.push({id:uid(), title, why, measure, logs:[], createdAt:todayISO(), doneAt:""});
     else { p.title=title; p.why=why; p.measure=measure; p.logs = p.logs || []; }
     const q = isNew ? S.plans[S.plans.length-1] : p;
-    q.doneAt = planDone(q) ? (q.doneAt || todayISO()) : "";
+    if(hasMeasure(q)) q.doneAt = planDone(q) ? (q.doneAt || todayISO()) : "";
+    else if(wasTracked) q.doneAt = "";
     save(); closeSheet(); toast(isNew?"Objectif créé 🎯":"Objectif enregistré"); renderPlans();
   });
   if(!isNew) $("#plDel").addEventListener("click",()=>{

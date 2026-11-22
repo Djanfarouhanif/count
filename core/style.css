@@ -391,6 +391,8 @@
   .pl-hm span{font-size:13px;font-weight:700;color:var(--muted);}
   .pl-log button{flex:0 0 auto;border:0;border-radius:12px;background:var(--green);color:#fff;font-weight:800;font-size:14px;padding:0 14px;cursor:pointer;font-family:inherit;}
   .pl-measure{display:grid;grid-template-columns:1fr 96px;gap:8px;}
+  .pl-toggle{display:block;width:100%;margin-top:10px;border:0;border-radius:12px;background:var(--green);color:#fff;font-weight:800;font-size:14px;padding:11px 14px;cursor:pointer;font-family:inherit;}
+  .pl-toggle.undo{background:#eef1f4;color:var(--muted);}
   .chartlegend i.dash{background:repeating-linear-gradient(90deg,#0e9f6e 0 6px,transparent 6px 11px);opacity:.7;}
   .ms-bars{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;}
   .ms-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:96px;}

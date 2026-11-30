@@ -47,6 +47,8 @@ function freshState(){
     events: [],        // événements planifiés {id, name, date:"YYYY-MM-DD", time, place, cost, note, status:"prevu"|"annule"}
                        //   payé -> une dépense portant eventId est créée
     notes: [],         // post-it {id, text (1re ligne = titre), color, pinned, createdAt, updatedAt}
+    routines: [],      // routines {id, title, icon, slot:"matin"|"jour"|"soir", days:[0..6], createdAt}
+    routineLog: {},    // routines cochées par jour {"YYYY-MM-DD": [ids]}
     plans: [],         // objectifs perso {id, title, why, measure:{target, unit} | null, logs:[{id, date, amount}], createdAt, doneAt}
                        //   measure = null -> objectif simple, sans suivi des heures : on le marque atteint à la main
                        //   (ex : 5000 h ; chaque jour on ajoute son temps, la date de fin est prévue d'après le rythme)
@@ -75,6 +77,10 @@ function normalize(s){
   s.events  = s.events || [];
   s.notes   = s.notes  || [];
   s.plans   = s.plans  || [];
+  s.routines = (s.routines || []).map(r=>({...r,
+    slot: ["matin","jour","soir"].includes(r.slot) ? r.slot : "matin",
+    days: Array.isArray(r.days) && r.days.length ? r.days.map(Number) : [0,1,2,3,4,5,6]}));
+  s.routineLog = s.routineLog && typeof s.routineLog==="object" && !Array.isArray(s.routineLog) ? s.routineLog : {};
   s.plans.forEach(p=>{
     delete p.due;   // plus de date limite : la fin vient de la prévision
     p.measure = p.measure && Number(p.measure.target)>0
@@ -1048,7 +1054,8 @@ function openPayEvent(id){
   });
 }
 $("#addEvent").addEventListener("click",()=>
-  eventsView==="perso" ? openPlanSheet() : eventsView==="notes" ? openNoteSheet() : openEventSheet());
+  eventsView==="perso" ? openPlanSheet() : eventsView==="routine" ? openRoutineSheet()
+    : eventsView==="notes" ? openNoteSheet() : openEventSheet());
 
 /* ============================================================
    OBJECTIFS PERSO (onglet Événements, vue « Perso ») :
@@ -1059,14 +1066,195 @@ let eventsView = "perso";   // vue affichée par défaut
 function setEventsView(v){
   eventsView = v;
   $$("#eventsSeg button").forEach(b=>b.classList.toggle("on", b.dataset.v===v));
-  ["perso","notes","events"].forEach(k=>{ $("#panel-"+k).style.display = v===k ? "" : "none"; });
-  $("#eventsTitle").textContent = {perso:"Mes objectifs", notes:"Mes post-it", events:"Événements"}[v];
-  const lbl = {perso:"Nouvel objectif", notes:"Nouveau post-it", events:"Planifier un événement"}[v];
+  ["perso","routine","notes","events"].forEach(k=>{ $("#panel-"+k).style.display = v===k ? "" : "none"; });
+  $("#eventsTitle").textContent = {perso:"Mes objectifs", routine:"Ma routine", notes:"Mes post-it", events:"Événements"}[v];
+  const lbl = {perso:"Nouvel objectif", routine:"Nouvelle routine", notes:"Nouveau post-it", events:"Planifier un événement"}[v];
+  if(v==="routine") routineDay = todayKey();   // on revient toujours sur aujourd'hui
   $("#addEvent").setAttribute("aria-label", lbl); $("#addEvent").title = lbl;
   const c=$("#content"); if(c) c.scrollTop=0;
-  renderEvents(); renderPlans(); renderNotes();
+  renderEvents(); renderPlans(); renderNotes(); renderRoutines();
 }
 $$("#eventsSeg button").forEach(b=>b.addEventListener("click",()=>setEventsView(b.dataset.v)));
+
+/* ============================================================
+   ROUTINE (onglet 👤, vue « Routine ») : habitudes à cocher chaque jour.
+   Une routine = {id, title, icon, slot:"matin"|"jour"|"soir", days:[0..6] (getDay), createdAt}.
+   Ce qui est coché est rangé par jour : S.routineLog["YYYY-MM-DD"] = [ids cochés].
+   Chaque jour repart donc de zéro, et on peut revenir cocher un jour passé.
+============================================================ */
+const RT_SLOTS = [
+  {id:"matin", name:"Matin",   icon:"🌅"},
+  {id:"jour",  name:"Journée", icon:"☀️"},
+  {id:"soir",  name:"Soir",    icon:"🌙"},
+];
+const RT_DAYS = [1,2,3,4,5,6,0];                 // ordre d'affichage : lundi -> dimanche
+const RT_LETTERS = {1:"L",2:"M",3:"M",4:"J",5:"V",6:"S",0:"D"};
+let routineDay = null;                           // jour affiché "YYYY-MM-DD" (aujourd'hui par défaut)
+let routineFilter = "todo";
+const rtClosed = new Set();                      // groupes repliés (Matin / Journée / Soir)
+
+// la routine est-elle prévue ce jour-là ? (jour de la semaine choisi, et déjà créée)
+const rtOn = (r, k) => r.days.includes(keyDate(k).getDay()) && dayKey(new Date(r.createdAt)) <= k;
+const rtDone = (r, k) => (S.routineLog[k] || []).includes(r.id);
+// série : jours prévus cochés d'affilée, jusqu'à aujourd'hui (ou hier si aujourd'hui pas encore fait)
+function rtStreak(r){
+  const d = new Date(); let n = 0;
+  if(!rtDone(r, dayKey(d))) d.setDate(d.getDate()-1);
+  for(let i=0; i<400; i++, d.setDate(d.getDate()-1)){
+    const k = dayKey(d);
+    if(!rtOn(r, k)){ if(dayKey(new Date(r.createdAt)) > k) break; continue; }
+    if(!rtDone(r, k)) break;
+    n++;
+  }
+  return n;
+}
+function rtDaysLabel(days){
+  if(days.length===7) return "Tous les jours";
+  const s = days.slice().sort().join();
+  if(s==="1,2,3,4,5") return "En semaine";
+  if(s==="0,6") return "Le week-end";
+  return RT_DAYS.filter(d=>days.includes(d)).map(d=>WEEKDAYS[d]).join(" ");
+}
+
+function renderRoutines(){
+  const list = S.routines || [], today = todayKey();
+  if(!routineDay) routineDay = today;
+  const k = routineDay, future = k > today;
+
+  /* --- bandeau de la semaine (lundi -> dimanche) --- */
+  const sel = keyDate(k), mon = new Date(sel); mon.setDate(sel.getDate() - (sel.getDay()+6)%7);
+  const days = Array.from({length:7}, (_,i)=>{ const d = new Date(mon); d.setDate(mon.getDate()+i); return d; });
+  $("#rtWeek").innerHTML = `<button class="rt-nav" data-nav="-7" aria-label="Semaine précédente">‹</button>`
+    + days.map(d=>{
+      const dk = dayKey(d), its = list.filter(r=>rtOn(r, dk)), nd = its.filter(r=>rtDone(r, dk)).length;
+      const mark = !its.length || dk>today ? "" : nd===its.length ? "ok" : nd ? "part" : "";
+      return `<button class="rt-day${dk===k?" sel":""}${dk===today?" td":""}${dk>today?" fut":""}" data-day="${dk}">
+        <span class="wd">${WEEKDAYS[d.getDay()].replace(".","")}</span><span class="dn">${d.getDate()}</span><i class="${mark}"></i></button>`;
+    }).join("")
+    + `<button class="rt-nav" data-nav="7" aria-label="Semaine suivante">›</button>`;
+
+  /* --- liste du jour --- */
+  const items = list.filter(r=>rtOn(r, k));
+  const nDone = items.filter(r=>rtDone(r, k)).length;
+  const dayName = k===today ? "aujourd'hui" : `le ${dayLabel(k)}`;
+  if(eventsView==="routine") $("#eventsSub").textContent = items.length
+    ? `${nDone}/${items.length} faite${nDone>1?"s":""} ${dayName}` : "Tes habitudes de chaque jour";
+  $$("#rtFilter button").forEach(b=>b.classList.toggle("on", b.dataset.f===routineFilter));
+
+  const pct = items.length ? Math.round(nDone*100/items.length) : 0;
+  $("#rtProgress").innerHTML = items.length ? `<div class="prog rt-prog">
+      <div class="head"><span class="name">${k===today?"Aujourd'hui":dayLabel(k)}</span><span class="vals">${nDone}/${items.length} · ${pct}%</span></div>
+      <div class="bar"><span style="width:${pct}%"></span></div></div>` : "";
+
+  if(!list.length){
+    $("#rtList").innerHTML = `<div class="empty">Aucune routine pour l'instant.<br>Touche ＋ pour en créer une (ex : ⏰ Me lever à 6 h).</div>`;
+    return;
+  }
+  if(!items.length){ $("#rtList").innerHTML = `<div class="empty">Rien de prévu ${dayName}.</div>`; return; }
+  const shown = items.filter(r=> routineFilter==="all" || (routineFilter==="done") === rtDone(r, k));
+  if(!shown.length){
+    $("#rtList").innerHTML = `<div class="empty">${routineFilter==="todo" ? (future ? "Rien à cocher pour un jour à venir." : "Tout est fait 🎉") : "Rien de coché pour l'instant."}</div>`;
+    return;
+  }
+  $("#rtList").innerHTML = RT_SLOTS.map(sl=>{
+    const g = shown.filter(r=>r.slot===sl.id); if(!g.length) return "";
+    const closed = rtClosed.has(sl.id);
+    return `<div class="rt-group">
+      <button class="rt-gh${closed?" closed":""}" data-slot="${sl.id}"><span class="car">▼</span>${sl.icon} ${sl.name}
+        <span class="cnt">${items.filter(r=>r.slot===sl.id && rtDone(r,k)).length}/${items.filter(r=>r.slot===sl.id).length}</span></button>
+      ${closed ? "" : g.map(r=>{
+        const ok = rtDone(r, k), st = rtStreak(r);
+        return `<div class="rt-item${ok?" done":""}" data-rt="${r.id}" role="checkbox" aria-checked="${ok}" tabindex="0">
+          <span class="rt-box">${ok?"✓":""}</span>
+          <span class="rt-t">${r.icon?escapeHtml(r.icon)+" ":""}${escapeHtml(r.title)}</span>
+          ${st>=2 ? `<span class="rt-streak">🔥 ${st} j</span>` : ""}
+          <button class="rt-edit" data-edit="${r.id}" aria-label="Modifier la routine">✏️</button>
+        </div>`;
+      }).join("")}
+    </div>`;
+  }).join("");
+}
+
+function toggleRoutine(id){
+  const k = routineDay;
+  if(k > todayKey()){ toast("Tu ne peux pas cocher un jour à venir"); return; }
+  const arr = S.routineLog[k] = S.routineLog[k] || [];
+  const i = arr.indexOf(id);
+  if(i>=0) arr.splice(i,1); else arr.push(id);
+  if(!arr.length) delete S.routineLog[k];
+  save(); renderRoutines();
+  const items = S.routines.filter(r=>rtOn(r, k));
+  if(i<0 && items.length && items.every(r=>rtDone(r, k))) toast("🎉 Routine du jour terminée !");
+}
+$("#rtWeek").addEventListener("click", e=>{
+  const b = e.target.closest("button"); if(!b) return;
+  if(b.dataset.day) routineDay = b.dataset.day;
+  else { const d = keyDate(routineDay); d.setDate(d.getDate()+Number(b.dataset.nav)); routineDay = dayKey(d); }
+  renderRoutines();
+});
+$$("#rtFilter button").forEach(b=>b.addEventListener("click",()=>{ routineFilter = b.dataset.f; renderRoutines(); }));
+$("#rtList").addEventListener("click", e=>{
+  const ed = e.target.closest("[data-edit]"); if(ed) return openRoutineSheet(ed.dataset.edit);
+  const gh = e.target.closest("[data-slot]");
+  if(gh){ const s = gh.dataset.slot; rtClosed.has(s) ? rtClosed.delete(s) : rtClosed.add(s); return renderRoutines(); }
+  const it = e.target.closest("[data-rt]"); if(it) toggleRoutine(it.dataset.rt);
+});
+$("#rtList").addEventListener("keydown", e=>{
+  const it = e.target.closest("[data-rt]");
+  if(it && (e.key===" " || e.key==="Enter") && e.target===it){ e.preventDefault(); toggleRoutine(it.dataset.rt); }
+});
+
+function openRoutineSheet(id){
+  const r = id ? S.routines.find(x=>x.id===id) : {title:"", icon:"", slot:"matin", days:[0,1,2,3,4,5,6]};
+  if(!r) return;
+  const isNew = !id;
+  let slot = r.slot, days = r.days.slice();
+  openSheet(`
+    <h3>${isNew?"🔁 Nouvelle routine":"Modifier la routine"}</h3>
+    <label class="fld">Routine</label>
+    <div class="rt-titlerow">
+      <input id="rtIcon" value="${escapeHtml(r.icon||"")}" placeholder="⏰" maxlength="4" aria-label="Emoji (optionnel)" />
+      <input id="rtTitle" value="${escapeHtml(r.title)}" placeholder="ex : Me lever à 6 h" />
+    </div>
+    <label class="fld">Moment de la journée</label>
+    <div class="seg" id="rtSlot">${RT_SLOTS.map(s=>`<button type="button" data-s="${s.id}">${s.icon} ${s.name}</button>`).join("")}</div>
+    <label class="fld" style="margin-top:0;">Jours</label>
+    <div class="rt-days" id="rtDays">${RT_DAYS.map(d=>`<button type="button" class="rt-dchip" data-d="${d}" aria-label="${WEEKDAYS[d]}">${RT_LETTERS[d]}</button>`).join("")}</div>
+    <div class="small" id="rtDaysLbl" style="margin-top:8px;"></div>
+    <div style="height:16px;"></div>
+    <button class="btn" id="rtSave">Enregistrer</button>
+    ${isNew?"":`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="rtDel">🗑 Supprimer la routine</button></div>`}
+  `);
+  const paint = ()=>{
+    $$("#rtSlot button").forEach(b=>b.classList.toggle("on", b.dataset.s===slot));
+    $$("#rtDays button").forEach(b=>b.classList.toggle("on", days.includes(Number(b.dataset.d))));
+    $("#rtDaysLbl").textContent = days.length ? rtDaysLabel(days) : "Choisis au moins un jour";
+  };
+  paint();
+  $$("#rtSlot button").forEach(b=>b.addEventListener("click",()=>{ slot = b.dataset.s; paint(); }));
+  $$("#rtDays button").forEach(b=>b.addEventListener("click",()=>{
+    const d = Number(b.dataset.d);
+    days = days.includes(d) ? days.filter(x=>x!==d) : days.concat(d); paint();
+  }));
+  setTimeout(()=>{ const t=$("#rtTitle"); if(t && isNew) t.focus(); },120);
+  $("#rtSave").addEventListener("click",()=>{
+    const title = $("#rtTitle").value.trim();
+    if(!title){ shake($("#rtTitle")); return; }
+    if(!days.length){ shake($("#rtDays")); return; }
+    const icon = $("#rtIcon").value.trim();
+    if(isNew) S.routines.push({id:uid(), title, icon, slot, days, createdAt:todayISO()});
+    else Object.assign(r, {title, icon, slot, days});
+    save(); closeSheet(); toast(isNew?"Routine créée 🔁":"Routine enregistrée"); renderRoutines();
+  });
+  if(!isNew) $("#rtDel").addEventListener("click",()=>{
+    S.routines = S.routines.filter(x=>x.id!==id);
+    Object.keys(S.routineLog).forEach(k=>{
+      S.routineLog[k] = S.routineLog[k].filter(x=>x!==id);
+      if(!S.routineLog[k].length) delete S.routineLog[k];
+    });
+    save(); closeSheet(); toast("Routine supprimée"); renderRoutines();
+  });
+}
 
 /* ============================================================
    POST-IT (onglet 👤, vue « Post-it ») : notes libres en couleur.
@@ -2462,6 +2650,7 @@ function renderAll(){
   renderSaving();
   renderEvents();
   renderPlans();
+  renderRoutines();
   renderNotes();
   renderHistory();
   renderDebts();

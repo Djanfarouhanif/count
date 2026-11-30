@@ -160,9 +160,24 @@
     </header>
     <div style="padding:0 16px;">
       <div class="seg" id="eventsSeg">
-        <button data-v="perso" class="on">🎯 Perso</button>
-        <button data-v="notes">📝 Post-it</button>
-        <button data-v="events">🗓️ Événements</button>
+        <button data-v="perso" class="on">Perso</button>
+        <button data-v="routine">Routine</button>
+        <button data-v="notes">Post-it</button>
+        <button data-v="events">Événements</button>
+      </div>
+
+      <div id="panel-routine" style="display:none;">
+        <div class="card rt-week"><div class="rt-wk" id="rtWeek"></div></div>
+        <div class="card rt-card">
+          <div class="seg" id="rtFilter">
+            <button data-f="todo" class="on">À faire</button>
+            <button data-f="done">✓ Faites</button>
+            <button data-f="all">Toutes</button>
+          </div>
+          <div id="rtProgress"></div>
+          <div id="rtList"></div>
+        </div>
+        <div style="height:18px;"></div>
       </div>
 
       <div id="panel-notes" style="display:none;">

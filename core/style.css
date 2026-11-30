@@ -31,6 +31,9 @@
     --tabbar-h:64px;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  /* iPhone colore les boutons en bleu par défaut (et donc leurs icônes) : noir partout sauf couleur précisée */
+  button,select,input{color:var(--ink);}
+  a{color:var(--ink);}
   html,body{margin:0;padding:0;height:100%;}
   body{
     font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;

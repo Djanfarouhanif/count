@@ -294,6 +294,9 @@
   .tabbar button.add .tlabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
   .tabbar button.add.on{box-shadow:0 0 0 4px #fff,0 10px 22px rgba(0,0,0,.25);}
 
+  .dhint{font-size:12px;color:var(--muted);margin:6px 4px 0;min-height:0;}
+  .dhint:empty{display:none;}
+
   /* modal sheet */
   .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:50;display:none;}
   .sheet-bg.show{display:block;}

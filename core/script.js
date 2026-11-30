@@ -289,6 +289,25 @@ function fmtF(n){ return fmt(n)+" FCFA"; }
 function ym(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
 function nowYM(){ return ym(new Date()); }
 function prevYM(){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1); return ym(d); }
+// dates écrites en anglais, sans dépendre de la langue du téléphone : « 30 Nov 2026 », « 30 Nov 2026, 14:05 »
+function fmtDate(v){ const d = v instanceof Date ? v : new Date(v); return `${d.getDate()} ${MONTHS[d.getMonth()].slice(0,3)} ${d.getFullYear()}`; }
+function fmtDateTime(v){ const d = new Date(v); return `${fmtDate(d)}, ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; }
+/* Les sélecteurs de date du navigateur s'affichent dans la langue du téléphone (impossible à changer) :
+   on écrit donc la date choisie en anglais juste en dessous (« Mon 30 Nov 2026 », « November 2026 »). */
+function dateHintText(inp){
+  const v = inp.value; if(!v) return "";
+  if(inp.type==="month") return monthName(v);
+  const d = new Date(v+"T00:00:00"); return isNaN(d) ? "" : `${WEEKDAYS[d.getDay()]} ${fmtDate(d)}`;
+}
+function decorateDates(root=document){
+  root.querySelectorAll('input[type="date"],input[type="month"]').forEach(inp=>{
+    let h = inp.nextElementSibling;
+    if(!h || !h.classList.contains("dhint")){ h = document.createElement("div"); h.className = "dhint"; inp.after(h); }
+    h.textContent = dateHintText(inp);
+  });
+}
+document.addEventListener("input", e=>{ if(e.target.matches && e.target.matches('input[type="date"],input[type="month"]')) decorateDates(e.target.parentElement); });
+document.addEventListener("change", e=>{ if(e.target.matches && e.target.matches('input[type="date"],input[type="month"]')) decorateDates(e.target.parentElement); });
 function monthName(yms){
   const [y,m] = yms.split("-").map(Number);
   return MONTHS[m-1]+" "+y;
@@ -507,6 +526,7 @@ function resetAddForm(){
   $("#amountBig").value = "";
   $("#noteInput").value = "";
   $("#dateInput").value = todayDate(); // date du jour par défaut
+  decorateDates($("#dateInput").parentElement);
   renderCatGrid();
 }
 // format amount input live
@@ -787,7 +807,7 @@ function renderSaving(){
       <div class="gline"><span class="gname">${g.name}</span><span class="gpct">${pct}%</span></div>
       <div class="bar"><span style="width:${pct}%"></span></div>
       <div class="gsub"><span>${fmtF(g.saved)} saved</span><span>Goal: ${fmtF(g.target)}</span></div>
-      ${g.due?`<div class="small" style="margin-top:6px;">${ico("flag")} Due: ${g.due}</div>`:""}
+      ${g.due?`<div class="small" style="margin-top:6px;">${ico("flag")} Due: ${monthName(g.due)}</div>`:""}
       <div style="display:flex;gap:8px;margin-top:12px;">
         <button class="btn sm" data-act="add" style="flex:1;">+ Add</button>
         <button class="btn sm ghost" data-act="edit" style="flex:1;">Edit</button>
@@ -1023,7 +1043,7 @@ function openEventDetail(id){
     </div>
     ${line("Place", e.place?escapeHtml(e.place):"—")}
     ${line("Planned cost", e.cost?fmtF(e.cost):"—")}
-    ${line("Payment", paid?`Paid on ${new Date(paid.date).toLocaleDateString("en-GB")}`:"Not paid yet")}
+    ${line("Payment", paid?`Paid on ${fmtDate(paid.date)}`:"Not paid yet")}
     ${e.note?line("Note", escapeHtml(e.note)):""}
     <div style="height:16px;"></div>
     ${e.status==="annule" ? "" : (paid
@@ -2142,7 +2162,7 @@ function renderStats(){
   const iMax = s.exp.indexOf(Math.max(...s.exp));
   const posOnly = s.exp.map((v,i)=>[v,i]).filter(([v])=>v>0);
   const iMin = posOnly.length ? posOnly.sort((a,b)=>a[0]-b[0])[0][1] : -1;
-  const nom = i => i<0 ? "—" : (s.unit==="mois" ? monthName(s.keys[i]) : new Date(s.keys[i]+"T00:00:00").toLocaleDateString("en-GB"));
+  const nom = i => i<0 ? "—" : (s.unit==="mois" ? monthName(s.keys[i]) : fmtDate(s.keys[i]+"T00:00:00"));
   const line=(k,v)=>`<div class="statline"><span class="sl">${k}</span><span class="sv">${v}</span></div>`;
   $("#statsHabits").innerHTML = txs.length ? (
     line("Day you spend the most", byDow[bestDow] ? `${JOURS[bestDow]} · ${fmt(byDow[bestDow])}` : "—") +
@@ -2157,7 +2177,7 @@ function renderStats(){
   const rows = s.keys.map((k,i)=>({k, i})).reverse().filter(r=>s.exp[r.i]||s.inc[r.i]);
   $("#statsMonths").innerHTML = rows.length ? rows.map(({k,i})=>{
     const solde = s.inc[i]-s.exp[i];
-    const label = s.unit==="mois" ? monthName(k) : new Date(k+"T00:00:00").toLocaleDateString("en-GB");
+    const label = s.unit==="mois" ? monthName(k) : fmtDate(k+"T00:00:00");
     return `<div class="statline">
       <span class="sl" style="text-transform:capitalize;color:var(--ink);font-weight:700;">${label}</span>
       <span class="sv">
@@ -2320,6 +2340,7 @@ window.addEventListener("resize",()=>{
 ============================================================ */
 function openSheet(html){
   $("#sheetBody").innerHTML = html;
+  decorateDates($("#sheetBody"));
   $("#sheet").style.display="block";
   $("#sheetBg").classList.add("show");
 }
@@ -2333,7 +2354,7 @@ function openTxSheet(id){
   const rec    = t.recId  ? (S.recurrents||[]).find(x=>x.id===t.recId) : null;
   openSheet(`
     <h3>${c.icon} ${c.name}</h3>
-    <div class="small">${new Date(t.date).toLocaleString("en-GB")}</div>
+    <div class="small">${fmtDateTime(t.date)}</div>
     ${linked?`<div class="small">${ico("card")} Repayment of your debt to <b>${escapeHtml(linked.person||"—")}</b>. Deleting it will mark this debt as "to pay" again.</div>`:""}
     ${t.eventId?`<div class="small">Expense linked to an event. Deleting it will mark the event as "to pay" again.</div>`:""}
     ${rec?`<div class="small">${ico("repeat")} Added automatically (<b>${escapeHtml(rec.note||c.name)}</b>). Editing it only changes this month; deleting it won't bring it back.</div>`:""}
@@ -2394,7 +2415,7 @@ function openIncomeSheet(id){
   const linked = i.debtId ? S.debts.find(x=>x.id===i.debtId) : null;
   openSheet(`
     <h3>${linked?ico("swap")+" Loan repaid":(i.auto?ico("briefcase")+" Salary":ico("in")+" Income")}</h3>
-    <div class="small">${new Date(i.date).toLocaleDateString("en-GB")}${i.auto?" · added automatically":""}</div>
+    <div class="small">${fmtDate(i.date)}${i.auto?" · added automatically":""}</div>
     ${linked?`<div class="small">Repayment received from <b>${escapeHtml(linked.person||"—")}</b>. Deleting it will mark this loan as "pending" again.</div>`:""}
     <label class="fld">Amount (FCFA)</label>
     <input id="inEdAmt" inputmode="numeric" value="${fmt(i.amount)}" />

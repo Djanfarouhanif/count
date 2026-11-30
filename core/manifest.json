@@ -1,11 +1,11 @@
 {
-  "name": "Mon Budget FCFA",
-  "short_name": "Mon Budget",
-  "description": "Gestion de finances personnelles en FCFA",
+  "name": "My Budget FCFA",
+  "short_name": "My Budget",
+  "description": "Personal finance management in FCFA",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f2f2f2",
   "theme_color": "#f2f2f2",
-  "lang": "fr",
+  "lang": "en",
   "orientation": "portrait"
 }

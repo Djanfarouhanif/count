@@ -12,17 +12,17 @@ const LS_KEY = "monbudget_cache_v1";   // cache local (fonctionnement hors-ligne
 let online = false;                     // serveur/cloud joignable ?
 let dirty  = false;                     // changements locaux pas encore synchronisés ?
 const DEFAULT_CATS = [
-  {id:"nourriture", name:"Nourriture",        icon:"🍚", color:"#0e9f6e", bucket:"besoins", limit:60000},
+  {id:"nourriture", name:"Food",              icon:"🍚", color:"#0e9f6e", bucket:"besoins", limit:60000},
   {id:"transport",  name:"Transport",         icon:"🚕", color:"#2f6fed", bucket:"besoins", limit:36000},
-  {id:"loyer",      name:"Loyer & Charges",   icon:"🏠", color:"#7c3aed", bucket:"besoins", limit:10000},
-  {id:"loisirs",    name:"Loisirs",           icon:"🎉", color:"#f59e0b", bucket:"loisirs", limit:0},
-  {id:"telecom",    name:"Tél / Internet",    icon:"📱", color:"#06b6d4", bucket:"besoins", limit:0},
-  {id:"imprevus",   name:"Imprévus",          icon:"⚡", color:"#ef4444", bucket:"loisirs", limit:0},
-  {id:"autre",      name:"Autre",             icon:"🧾", color:"#7a8a99", bucket:"loisirs", limit:0},
+  {id:"loyer",      name:"Rent & Bills",      icon:"🏠", color:"#7c3aed", bucket:"besoins", limit:10000},
+  {id:"loisirs",    name:"Leisure",           icon:"🎉", color:"#f59e0b", bucket:"loisirs", limit:0},
+  {id:"telecom",    name:"Phone / Internet",  icon:"📱", color:"#06b6d4", bucket:"besoins", limit:0},
+  {id:"imprevus",   name:"Unexpected",        icon:"⚡", color:"#ef4444", bucket:"loisirs", limit:0},
+  {id:"autre",      name:"Other",             icon:"🧾", color:"#7a8a99", bucket:"loisirs", limit:0},
 ];
 // catégorie utilisée pour les dettes remboursées (créée à la demande, pas imposée)
 const DEBT_CAT_ID = "remb_dette";
-const DEBT_CAT = {id:DEBT_CAT_ID, name:"Remboursement dette", icon:"💳", color:"#e11d48", bucket:"besoins", limit:0};
+const DEBT_CAT = {id:DEBT_CAT_ID, name:"Debt repayment", icon:"💳", color:"#e11d48", bucket:"besoins", limit:0};
 
 function freshState(){
   return {
@@ -70,6 +70,12 @@ function normalize(s){
   s.rule   = s.rule || {besoins:50, loisirs:30, epargne:20};
   s.cats   = (s.cats && s.cats.length) ? s.cats : DEFAULT_CATS;
   s.cats.forEach(c=>{ c.limit = Number(c.limit) || 0; }); // plafond mensuel par catégorie
+  // passage de l'app en anglais : les catégories par défaut gardées sous leur nom français d'origine
+  // sont renommées (un nom choisi par l'utilisateur n'est jamais touché)
+  const CAT_EN = {nourriture:["Nourriture","Food"], transport:["Transport","Transport"], loyer:["Loyer & Charges","Rent & Bills"],
+    loisirs:["Loisirs","Leisure"], telecom:["Tél / Internet","Phone / Internet"], imprevus:["Imprévus","Unexpected"], autre:["Autre","Other"]};
+  s.cats.forEach(c=>{ const m = CAT_EN[c.id]; if(m && c.name===m[0]){ c.name = m[1]; needsSave = true; } });
+  (s.income||[]).forEach(i=>{ if(i.auto && i.note==="Salaire"){ i.note = "Salary"; needsSave = true; } });
   s.income  = s.income || [];
   s.savings = s.savings || [];
   s.debts   = s.debts || [];
@@ -134,7 +140,7 @@ function normalize(s){
 }
 // libellé du mouvement généré par un règlement
 function debtLabel(d){
-  return (d.type==="dette" ? "Dette remboursée · " : "Créance reçue · ") + (d.person || "—");
+  return (d.type==="dette" ? "Debt repaid · " : "Loan paid back · ") + (d.person || "—");
 }
 
 /* ----- Cache local (hors-ligne) ----- */
@@ -199,21 +205,21 @@ async function syncNow(){
   }
   updateSyncBadge();
 }
-window.addEventListener("online", ()=>{ toast("Connexion retrouvée — synchronisation…"); syncNow(); });
+window.addEventListener("online", ()=>{ toast("Back online — syncing…"); syncNow(); });
 window.addEventListener("offline", ()=>{ online=false; updateSyncBadge(); });
 
 // Petit indicateur d'état (en ligne / hors-ligne / à synchroniser)
 function updateSyncBadge(){
   const el=$("#syncDot"); if(!el) return;
-  if(online && !dirty){ el.textContent="● en ligne";   el.style.color="#0e9f6e"; }
-  else if(online && dirty){ el.textContent="● synchro…"; el.style.color="#f59e0b"; }
-  else { el.textContent="● hors ligne"; el.style.color="#ef4444"; }
+  if(online && !dirty){ el.textContent="● online";   el.style.color="#0e9f6e"; }
+  else if(online && dirty){ el.textContent="● syncing…"; el.style.color="#f59e0b"; }
+  else { el.textContent="● offline"; el.style.color="#ef4444"; }
 }
 
 /* ============================================================
    UTILITAIRES
 ============================================================ */
-const MONTHS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const $ = (s,r=document)=>r.querySelector(s);
 const $$ = (s,r=document)=>[...r.querySelectorAll(s)];
 
@@ -232,7 +238,7 @@ function monthName(yms){
   return MONTHS[m-1]+" "+y;
 }
 function txYM(t){ return t.date.slice(0,7); }
-function catById(id){ return S.cats.find(c=>c.id===id) || {name:"Autre",icon:"🧾",color:"#7a8a99",bucket:"loisirs"}; }
+function catById(id){ return S.cats.find(c=>c.id===id) || {name:"Other",icon:"🧾",color:"#7a8a99",bucket:"loisirs"}; }
 
 function txOfMonth(yms){ return S.tx.filter(t=>txYM(t)===yms); }
 function totalOfMonth(yms){ return txOfMonth(yms).reduce((a,t)=>a+t.amount,0); }
@@ -270,7 +276,7 @@ function ensureSalary(){
   while(guard++ < 1200){
     const yms = y+"-"+String(m).padStart(2,"0");
     if(!S.income.some(i=>i.auto && i.month===yms)){
-      S.income.push({id:uid(), amount:S.salaireMensuel, note:"Salaire", date:yms+"-01T08:00:00.000Z", auto:true, month:yms});
+      S.income.push({id:uid(), amount:S.salaireMensuel, note:"Salary", date:yms+"-01T08:00:00.000Z", auto:true, month:yms});
       changed = true;
     }
     if(yms===cur) break;
@@ -347,7 +353,7 @@ function renderHome(){
   // les règlements de dettes/créances du mois sont déjà dans revMois / depMois
   const resteMois = revMois - depMois - epaMois;
 
-  $("#monthLabel").textContent = "Argent suivi globalement";
+  $("#monthLabel").textContent = "All your money, tracked";
   $("#moisCourant").textContent = monthName(cur);
 
   // hero : solde global réellement disponible
@@ -368,19 +374,19 @@ function renderHome(){
   // alerte : tout est rapporté à l'argent global
   const box = $("#untrackedAlert");
   if(solde < 0){
-    box.innerHTML = `<div class="alert bad"><span class="ico">🚨</span><div>Solde négatif&nbsp;: tu as engagé <span class="amt">${fmtF(-solde)}</span> de plus que ce que tu possèdes.</div></div>`;
+    box.innerHTML = `<div class="alert bad"><span class="ico">🚨</span><div>Negative balance: you've committed <span class="amt">${fmtF(-solde)}</span> more than you have.</div></div>`;
   } else if(revMois>0 && resteMois < 0){
-    box.innerHTML = `<div class="alert warn"><span class="ico">⚠️</span><div>Ce mois tu as dépensé/épargné <span class="amt">${fmtF(-resteMois)}</span> de plus que ton revenu du mois — tu puises dans tes réserves.</div></div>`;
+    box.innerHTML = `<div class="alert warn"><span class="ico">⚠️</span><div>This month you've spent/saved <span class="amt">${fmtF(-resteMois)}</span> more than your income — you're dipping into your reserves.</div></div>`;
   } else if(depMois===0 && epaMois===0){
-    box.innerHTML = `<div class="alert warn"><span class="ico">👀</span><div>Rien de saisi ce mois. Note chaque dépense pour voir où part ton argent.</div></div>`;
+    box.innerHTML = `<div class="alert warn"><span class="ico">👀</span><div>Nothing logged this month. Record every expense to see where your money goes.</div></div>`;
   } else {
-    box.innerHTML = `<div class="alert ok"><span class="ico">✅</span><div>Il te reste <span class="amt">${fmtF(resteMois)}</span> à vivre ce mois, et <span class="amt">${fmtF(solde)}</span> au total.</div></div>`;
+    box.innerHTML = `<div class="alert ok"><span class="ico">✅</span><div>You have <span class="amt">${fmtF(resteMois)}</span> left to spend this month, and <span class="amt">${fmtF(solde)}</span> in total.</div></div>`;
   }
 
   // derniers mouvements (revenus + dépenses mêlés)
   const mv = movements().slice(0,8);
   $("#recentList").innerHTML = mv.length ? mv.map(m=>m.kind==="in"?incomeRow(m):txRow(m)).join("")
-    : `<div class="empty">Aucun mouvement pour l'instant.<br>Ajoute un revenu ou une dépense.</div>`;
+    : `<div class="empty">No activity yet.<br>Add some income or an expense.</div>`;
   bindTxRows("#recentList");
   bindIncomeRows("#recentList");
 }
@@ -393,10 +399,10 @@ function movements(){
 }
 function incomeRow(i){
   const d = new Date(i.date);
-  const when = `${String(d.getDate()).padStart(2,"0")} ${MONTHS[d.getMonth()].slice(0,4)}.${i.auto?" · auto":""}`;
+  const when = `${String(d.getDate()).padStart(2,"0")} ${MONTHS[d.getMonth()].slice(0,3)}${i.auto?" · auto":""}`;
   return `<div class="tx in" data-inid="${i.id}">
     <div class="av" style="background:#0e9f6e22;">${i.auto?"💼":"💵"}</div>
-    <div class="meta"><div class="t">${escapeHtml(i.note||"Revenu")}</div><div class="s">${when}</div></div>
+    <div class="meta"><div class="t">${escapeHtml(i.note||"Income")}</div><div class="s">${when}</div></div>
     <div class="val num">+${fmt(i.amount)}</div>
   </div>`;
 }
@@ -407,7 +413,7 @@ function bindIncomeRows(sel){
 function txRow(t){
   const c = catById(t.catId);
   const d = new Date(t.date);
-  const when = `${String(d.getDate()).padStart(2,"0")} ${MONTHS[d.getMonth()].slice(0,4)}. · ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+  const when = `${String(d.getDate()).padStart(2,"0")} ${MONTHS[d.getMonth()].slice(0,3)} · ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
   return `<div class="tx" data-id="${t.id}">
     <div class="av" style="background:${c.color}22;">${c.icon}</div>
     <div class="meta"><div class="t">${c.name}${t.note?` · <span class="small">${escapeHtml(t.note)}</span>`:""}</div><div class="s">${when}</div></div>
@@ -431,7 +437,7 @@ function renderCatGrid(){
     <div class="cat${selectedCat===c.id?' sel':''}" data-cat="${c.id}">
       <div class="ci">${c.icon}</div><div class="cn">${c.name}</div>
     </div>`).join("")
-    + `<div class="cat catadd" id="catAddTile"><div class="ci">＋</div><div class="cn">Nouvelle</div></div>`;
+    + `<div class="cat catadd" id="catAddTile"><div class="ci">＋</div><div class="cn">New</div></div>`;
   $$("#catGrid .cat[data-cat]").forEach(el=>{
     el.addEventListener("click",()=>{
       selectedCat = el.dataset.cat;
@@ -459,12 +465,12 @@ $("#saveTx").addEventListener("click",()=>{
   S.tx.push({id:uid(), amount, catId:selectedCat, note:$("#noteInput").value.trim(), date:dateFromInput($("#dateInput").value)});
   save();
   resetAddForm();
-  toast("Dépense enregistrée ✅");
+  toast("Expense saved ✅");
   show("home");
 });
 function shake(el){ el.style.transition="transform .07s"; let i=0; const seq=[-8,8,-6,6,-3,0];
   const t=setInterval(()=>{ el.style.transform=`translateX(${seq[i]}px)`; if(++i>=seq.length){clearInterval(t);el.style.transform="";} },60); }
-function flashCatGrid(){ const g=$("#catGrid"); g.style.transition="box-shadow .2s"; g.style.boxShadow="0 0 0 2px #ef4444"; setTimeout(()=>g.style.boxShadow="",500); toast("Choisis une catégorie"); }
+function flashCatGrid(){ const g=$("#catGrid"); g.style.transition="box-shadow .2s"; g.style.boxShadow="0 0 0 2px #ef4444"; setTimeout(()=>g.style.boxShadow="",500); toast("Pick a category"); }
 
 // Éditeur de catégorie : création (id absent) OU modification/suppression (id présent)
 function openCategorySheet(id){
@@ -477,24 +483,24 @@ function openCategorySheet(id){
   let color = c ? c.color : COLORS[0];
   let bucket = c ? c.bucket : "besoins";
   openSheet(`
-    <h3>${isNew?"Nouvelle catégorie":"Modifier la catégorie"}</h3>
-    <label class="fld">Nom</label>
-    <input id="ncName" placeholder="ex : Santé, Vêtements, Café…" value="${c?escapeHtml(c.name):""}" />
-    <label class="fld">Icône</label>
-    <input id="ncIcon" maxlength="2" placeholder="Tape un emoji ou choisis ci-dessous" style="text-align:center;font-size:24px;" value="${c?c.icon:""}" />
+    <h3>${isNew?"New category":"Edit category"}</h3>
+    <label class="fld">Name</label>
+    <input id="ncName" placeholder="e.g. Health, Clothes, Coffee…" value="${c?escapeHtml(c.name):""}" />
+    <label class="fld">Icon</label>
+    <input id="ncIcon" maxlength="2" placeholder="Type an emoji or pick one below" style="text-align:center;font-size:24px;" value="${c?c.icon:""}" />
     <div class="iconpick" id="ncIcons">${ICONS.map(e=>`<button type="button" class="picki" data-e="${e}">${e}</button>`).join("")}</div>
-    <label class="fld">Couleur</label>
+    <label class="fld">Color</label>
     <div class="colorpick" id="ncColors">${COLORS.map(cc=>`<button type="button" class="pickc" data-c="${cc}" style="background:${cc}"></button>`).join("")}</div>
-    <label class="fld">Type (pour la règle 50/30/20)</label>
+    <label class="fld">Type (for the 50/30/20 rule)</label>
     <div class="seg" id="ncBucket">
-      <button type="button" data-b="besoins" class="${bucket==='besoins'?'on':''}">Besoin</button>
-      <button type="button" data-b="loisirs" class="${bucket==='loisirs'?'on':''}">Loisir</button>
+      <button type="button" data-b="besoins" class="${bucket==='besoins'?'on':''}">Need</button>
+      <button type="button" data-b="loisirs" class="${bucket==='loisirs'?'on':''}">Want</button>
     </div>
-    <label class="fld">Limite mensuelle (FCFA, optionnel)</label>
-    <input id="ncLimit" inputmode="numeric" placeholder="0 = sans limite" value="${c&&c.limit?fmt(c.limit):""}" />
+    <label class="fld">Monthly limit (FCFA, optional)</label>
+    <input id="ncLimit" inputmode="numeric" placeholder="0 = no limit" value="${c&&c.limit?fmt(c.limit):""}" />
     <div style="height:14px;"></div>
-    <button class="btn" id="ncSave">${isNew?"Créer la catégorie":"Enregistrer"}</button>
-    ${isNew?"":`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="ncDel">🗑 Supprimer cette catégorie</button></div>`}
+    <button class="btn" id="ncSave">${isNew?"Create category":"Save"}</button>
+    ${isNew?"":`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="ncDel">🗑 Delete this category</button></div>`}
   `);
   // icône : clic sur un emoji proposé OU saisie manuelle
   $$("#ncIcons .picki").forEach(b=>b.addEventListener("click",()=>{ icon=b.dataset.e; $("#ncIcon").value=icon; }));
@@ -523,7 +529,7 @@ function openCategorySheet(id){
       c.name=name; c.icon=ic; c.color=color; c.bucket=bucket; c.limit=lim;
     }
     save();closeSheet();renderCatGrid();
-    toast(isNew?"Catégorie créée ✅":"Catégorie modifiée ✅");
+    toast(isNew?"Category created ✅":"Category updated ✅");
     renderAll();
   });
 
@@ -536,7 +542,7 @@ function openCategorySheet(id){
       S.cats = S.cats.filter(x=>x.id!==id);
       if(selectedCat===id) selectedCat=null;
       save();closeSheet();renderCatGrid();
-      toast(n ? `Catégorie supprimée (${n} dépense${n>1?"s":""} → Autre)` : "Catégorie supprimée");
+      toast(n ? `Category deleted (${n} expense${n>1?"s":""} → Other)` : "Category deleted");
       renderAll();
     });
   }
@@ -551,7 +557,7 @@ function setBudgetView(v){
   $$("#budgetSeg button").forEach(b=>b.classList.toggle("on", b.dataset.v===v));
   $("#panel-budget").style.display = v==="budget" ? "" : "none";
   $("#panel-saving").style.display = v==="saving" ? "" : "none";
-  $("#budgetSub").textContent = v==="budget" ? "Répartition de ton revenu" : "Sécurise ton argent 🛡️";
+  $("#budgetSub").textContent = v==="budget" ? "How your income is split" : "Keep your money safe 🛡️";
   const c=$("#content"); if(c) c.scrollTop=0;
 }
 $$("#budgetSeg button").forEach(b=>b.addEventListener("click",()=>setBudgetView(b.dataset.v)));
@@ -573,7 +579,7 @@ function renderBudget(){
     loisirs: revMois*S.rule.loisirs/100,
     epargne: revMois*S.rule.epargne/100,
   };
-  const labels = {besoins:"Besoins", loisirs:"Loisirs", epargne:"Épargne"};
+  const labels = {besoins:"Needs", loisirs:"Wants", epargne:"Savings"};
   $("#ruleBars").innerHTML = ["besoins","loisirs","epargne"].map(k=>{
     return progBar(`${labels[k]} (${S.rule[k]||0}%)`, spent[k], budgets[k], k==="epargne");
   }).join("");
@@ -582,13 +588,13 @@ function renderBudget(){
   $("#salaireBig").textContent = fmtF(S.salaireMensuel);
   const credites = S.income.filter(i=>i.auto).length;
   $("#salaireInfo").textContent = S.salaireMensuel>0
-    ? `Crédité automatiquement chaque mois (${credites} mois crédité${credites>1?"s":""} jusqu'ici).`
-    : "Aucun salaire défini — touche le bouton pour l'indiquer.";
+    ? `Credited automatically every month (${credites} month${credites>1?"s":""} credited so far).`
+    : "No salary set — tap the button to add it.";
 
   // par catégorie : dépensé ce mois vs limite définie par l'utilisateur
   const byCat = {};
   txs.forEach(t=>{ byCat[t.catId]=(byCat[t.catId]||0)+t.amount; });
-  const hint = `<div class="small" style="margin:-2px 0 12px;">Touche une catégorie pour la modifier ou la supprimer.</div>`;
+  const hint = `<div class="small" style="margin:-2px 0 12px;">Tap a category to edit or delete it.</div>`;
   $("#catBudgetBars").innerHTML = hint + S.cats.map(c=>{
     const used = byCat[c.id] || 0;
     const lim  = c.limit || 0;
@@ -599,8 +605,8 @@ function renderBudget(){
       const span = cls ? `style="width:${Math.min(100,Math.max(2,pct))}%"`
                        : `style="width:${Math.min(100,Math.max(2,pct))}%;background:${c.color}"`;
       const note = left < 0
-        ? `<span style="color:var(--red)">Dépassé de ${fmt(-left)} FCFA</span>`
-        : `Reste ${fmt(left)} FCFA`;
+        ? `<span style="color:var(--red)">Over by ${fmt(-left)} FCFA</span>`
+        : `${fmt(left)} FCFA left`;
       return `<div class="prog" data-catedit="${c.id}" style="cursor:pointer">
         <div class="head"><span class="name">${c.icon} ${c.name}</span><span class="vals">${fmt(used)} / ${fmt(lim)}</span></div>
         <div class="bar ${cls}"><span ${span}></span></div>
@@ -608,7 +614,7 @@ function renderBudget(){
       </div>`;
     }
     return `<div class="prog" data-catedit="${c.id}" style="cursor:pointer">
-      <div class="head"><span class="name">${c.icon} ${c.name}</span><span class="vals">${fmt(used)} · sans limite</span></div>
+      <div class="head"><span class="name">${c.icon} ${c.name}</span><span class="vals">${fmt(used)} · no limit</span></div>
       <div class="bar"><span style="width:${used>0?100:0}%;background:#dfe5ea"></span></div>
     </div>`;
   }).join("");
@@ -624,9 +630,9 @@ function renderRecurrents(){
   $("#recurrentsList").innerHTML = list.length
     ? list.slice().sort((a,b)=>a.day-b.day).map(recRow).join("")
       + `<div class="statline" style="border-top:1px solid var(--line);border-bottom:0;margin-top:6px;">
-           <span class="sl">Total engagé chaque mois</span><span class="sv">${fmtF(total)}</span>
+           <span class="sl">Total committed each month</span><span class="sv">${fmtF(total)}</span>
          </div>`
-    : `<div class="empty" style="padding:14px 10px;">Aucune dépense récurrente.</div>`;
+    : `<div class="empty" style="padding:14px 10px;">No recurring expenses.</div>`;
   $$("#recurrentsList .recrow").forEach(el=>el.addEventListener("click",()=>openRecurrentSheet(el.dataset.rid)));
 }
 function recRow(r){
@@ -635,7 +641,7 @@ function recRow(r){
     <div class="rav" style="background:${c.color}22;">${c.icon}</div>
     <div class="rmeta">
       <div class="rt">${escapeHtml(r.note || c.name)}</div>
-      <div class="rs">Le ${r.day} de chaque mois${r.active?"":" · en pause"}</div>
+      <div class="rs">Day ${r.day} of every month${r.active?"":" · paused"}</div>
     </div>
     <div class="rv">${fmt(r.amount)}</div>
   </div>`;
@@ -645,24 +651,24 @@ function openRecurrentSheet(id){
   const isNew = !r;
   const jours = Array.from({length:28},(_,i)=>i+1);
   openSheet(`
-    <h3>${isNew?"🔁 Nouvelle dépense récurrente":"🔁 Modifier la récurrente"}</h3>
-    <div class="small">Elle sera enregistrée automatiquement chaque mois, à la date choisie. Le mois en cours n'est saisi qu'une fois le jour arrivé.</div>
-    <label class="fld">Montant (FCFA)</label>
+    <h3>${isNew?"🔁 New recurring expense":"🔁 Edit recurring expense"}</h3>
+    <div class="small">It's recorded automatically every month on the chosen day. This month's entry is only added once that day arrives.</div>
+    <label class="fld">Amount (FCFA)</label>
     <input id="rcAmt" inputmode="numeric" value="${r?fmt(r.amount):""}" placeholder="0" />
-    <label class="fld">Catégorie</label>
+    <label class="fld">Category</label>
     <select id="rcCat">${S.cats.map(c=>`<option value="${c.id}" ${r&&c.id===r.catId?"selected":""}>${c.icon} ${c.name}</option>`).join("")}</select>
-    <label class="fld">Jour du mois</label>
-    <select id="rcDay">${jours.map(j=>`<option value="${j}" ${((r?r.day:1)===j)?"selected":""}>Le ${j}</option>`).join("")}</select>
-    <label class="fld">Nom (optionnel)</label>
-    <input id="rcNote" value="${r?escapeHtml(r.note||""):""}" placeholder="ex : Loyer, Forfait Orange…" />
+    <label class="fld">Day of the month</label>
+    <select id="rcDay">${jours.map(j=>`<option value="${j}" ${((r?r.day:1)===j)?"selected":""}>Day ${j}</option>`).join("")}</select>
+    <label class="fld">Name (optional)</label>
+    <input id="rcNote" value="${r?escapeHtml(r.note||""):""}" placeholder="e.g. Rent, Orange plan…" />
     <div style="height:16px;"></div>
-    <button class="btn" id="rcSave">${isNew?"Créer la récurrente":"Enregistrer"}</button>
+    <button class="btn" id="rcSave">${isNew?"Create recurring expense":"Save"}</button>
     ${isNew?"":`
       <div style="height:10px;"></div>
-      <button class="btn ghost" id="rcToggle">${r.active?"⏸ Mettre en pause":"▶️ Réactiver"}</button>
+      <button class="btn ghost" id="rcToggle">${r.active?"⏸ Pause":"▶️ Resume"}</button>
       <div style="text-align:center;margin-top:12px;">
-        <button class="danger-link" id="rcDel">🗑 Supprimer cette récurrente</button>
-        <div class="small" style="margin-top:4px;">Les dépenses déjà enregistrées restent dans ton historique.</div>
+        <button class="danger-link" id="rcDel">🗑 Delete this recurring expense</button>
+        <div class="small" style="margin-top:4px;">Expenses already recorded stay in your history.</div>
       </div>`}
   `);
   $("#rcAmt").addEventListener("input",e=>{const d=e.target.value.replace(/\D/g,"");e.target.value=d?fmt(d):"";});
@@ -680,19 +686,19 @@ function openRecurrentSheet(id){
       r.amount=amt; r.catId=$("#rcCat").value; r.note=$("#rcNote").value.trim(); r.day=day;
     }
     ensureRecurrents();
-    save();closeSheet();toast(isNew?"Récurrente créée 🔁":"Récurrente modifiée ✅");renderAll();
+    save();closeSheet();toast(isNew?"Recurring expense created 🔁":"Recurring expense updated ✅");renderAll();
   });
 
   if(!isNew){
     $("#rcToggle").addEventListener("click",()=>{
       r.active = !r.active;
       if(r.active) ensureRecurrents();
-      save();closeSheet();toast(r.active?"Récurrente réactivée":"Récurrente en pause");renderAll();
+      save();closeSheet();toast(r.active?"Recurring expense resumed":"Recurring expense paused");renderAll();
     });
     $("#rcDel").addEventListener("click",()=>{
       S.recurrents = S.recurrents.filter(x=>x.id!==id);
       S.tx.forEach(t=>{ if(t.recId===id) delete t.recId; });  // les dépenses passées deviennent ordinaires
-      save();closeSheet();toast("Récurrente supprimée");renderAll();
+      save();closeSheet();toast("Recurring expense deleted");renderAll();
     });
   }
 }
@@ -716,7 +722,7 @@ function progBar(name, used, budget, isSaving){
 function renderSaving(){
   // épargne de sécurité (réserve libre)
   $("#reserveBig").textContent = fmtF(S.reserve||0);
-  $("#reserveInfo").textContent = `Disponible à mettre de côté : ${fmtF(Math.max(0,soldeGlobal()))}`;
+  $("#reserveInfo").textContent = `Available to set aside: ${fmtF(Math.max(0,soldeGlobal()))}`;
 
   // objectifs d'achat
   $("#goalsList").innerHTML = S.goals.length ? S.goals.map(g=>{
@@ -724,14 +730,14 @@ function renderSaving(){
     return `<div class="card goal" data-id="${g.id}">
       <div class="gline"><span class="gname">${g.name}</span><span class="gpct">${pct}%</span></div>
       <div class="bar"><span style="width:${pct}%"></span></div>
-      <div class="gsub"><span>${fmtF(g.saved)} épargnés</span><span>Objectif&nbsp;: ${fmtF(g.target)}</span></div>
-      ${g.due?`<div class="small" style="margin-top:6px;">🎯 Échéance : ${g.due}</div>`:""}
+      <div class="gsub"><span>${fmtF(g.saved)} saved</span><span>Goal: ${fmtF(g.target)}</span></div>
+      ${g.due?`<div class="small" style="margin-top:6px;">🎯 Due: ${g.due}</div>`:""}
       <div style="display:flex;gap:8px;margin-top:12px;">
-        <button class="btn sm" data-act="add" style="flex:1;">+ Ajouter</button>
-        <button class="btn sm ghost" data-act="edit" style="flex:1;">Modifier</button>
+        <button class="btn sm" data-act="add" style="flex:1;">+ Add</button>
+        <button class="btn sm ghost" data-act="edit" style="flex:1;">Edit</button>
       </div>
     </div>`;
-  }).join("") : `<div class="empty">Aucun objectif d'achat. Ajoute-en un 🎯</div>`;
+  }).join("") : `<div class="empty">No savings goals yet. Add one 🎯</div>`;
 
   $$("#goalsList .goal").forEach(card=>{
     const id=card.dataset.id;
@@ -746,14 +752,14 @@ function openReserve(sense){
   const isAdd = sense==="add";
   const dispo = soldeGlobal();
   openSheet(`
-    <h3>${isAdd?"＋ Ajouter à la réserve":"－ Retirer de la réserve"}</h3>
+    <h3>${isAdd?"＋ Add to reserve":"－ Withdraw from reserve"}</h3>
     <div class="small">${isAdd
-      ? `Argent disponible : <b>${fmtF(dispo)}</b>. Le montant sera mis à l'abri (retiré du disponible).`
-      : `Réserve actuelle : <b>${fmtF(S.reserve||0)}</b>. Le montant retiré revient dans ton disponible.`}</div>
-    <label class="fld">Montant (FCFA)</label>
+      ? `Available money: <b>${fmtF(dispo)}</b>. This amount will be put aside (taken out of your available money).`
+      : `Current reserve: <b>${fmtF(S.reserve||0)}</b>. The amount withdrawn goes back to your available money.`}</div>
+    <label class="fld">Amount (FCFA)</label>
     <input id="rsAmt" inputmode="numeric" placeholder="0" />
     <div style="height:14px;"></div>
-    <button class="btn" id="rsSave">${isAdd?"Mettre de côté":"Retirer"}</button>
+    <button class="btn" id="rsSave">${isAdd?"Set aside":"Withdraw"}</button>
   `);
   $("#rsAmt").addEventListener("input",e=>{const d=e.target.value.replace(/\D/g,"");e.target.value=d?fmt(d):"";});
   setTimeout(()=>$("#rsAmt").focus(),120);
@@ -763,12 +769,12 @@ function openReserve(sense){
     if(isAdd){
       S.reserve=(S.reserve||0)+v;
       S.savings.push({id:uid(), target:"reserve", amount:v, date:todayISO()});
-      toast(v>dispo?"Mis de côté — solde global négatif ⚠️":"Mis en sécurité 🛡️");
+      toast(v>dispo?"Set aside — overall balance is negative ⚠️":"Put in safety 🛡️");
     } else {
       v=Math.min(v, S.reserve||0);
       S.reserve=(S.reserve||0)-v;
       S.savings.push({id:uid(), target:"reserve", amount:-v, date:todayISO()});
-      toast("Retiré de la réserve");
+      toast("Withdrawn from reserve");
     }
     save();closeSheet();renderAll();
   });
@@ -782,7 +788,7 @@ $("#reserveSub").addEventListener("click",()=>openReserve("sub"));
    « Payer » crée une vraie dépense portant eventId : l'événement est alors payé.
    Supprimer cette dépense le remet « à payer » ; supprimer l'événement garde la dépense.
 ============================================================ */
-const WEEKDAYS = ["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
+const WEEKDAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 function eventPaidTx(e){ return S.tx.find(t=>t.eventId===e.id); }
 function daysUntil(dstr){
   const [y,m,d] = dstr.split("-").map(Number);
@@ -794,21 +800,21 @@ let evQuery  = "";        // recherche texte (nom, lieu, note)
 let evDay    = "";        // jour choisi dans le calendrier ("YYYY-MM-DD", vide = aucun)
 let calYM    = "";        // mois affiché par le calendrier
 function countdownLabel(n){
-  if(n===0) return "aujourd'hui";
-  if(n===1) return "demain";
-  if(n>1)   return `dans ${n} jours`;
-  return n===-1 ? "hier" : `il y a ${-n} jours`;
+  if(n===0) return "today";
+  if(n===1) return "tomorrow";
+  if(n>1)   return `in ${n} days`;
+  return n===-1 ? "yesterday" : `${-n} days ago`;
 }
 function evDateLabel(e){
   const [y,m,d] = e.date.split("-").map(Number);
-  return `${WEEKDAYS[new Date(y,m-1,d).getDay()]} ${d} ${MONTHS[m-1].slice(0,4)}. ${y}`;
+  return `${WEEKDAYS[new Date(y,m-1,d).getDay()]} ${d} ${MONTHS[m-1].slice(0,3)} ${y}`;
 }
 // statut affiché : {cls, txt}
 function evStatus(e){
   const n = daysUntil(e.date);
-  if(e.status==="annule") return {cls:"off",  txt:"Annulé"};
-  if(eventPaidTx(e))      return {cls:"ok",   txt:n<0?"Payé · terminé":"Payé"};
-  if(n<0)                 return {cls:"past", txt:"Terminé"};
+  if(e.status==="annule") return {cls:"off",  txt:"Cancelled"};
+  if(eventPaidTx(e))      return {cls:"ok",   txt:n<0?"Paid · over":"Paid"};
+  if(n<0)                 return {cls:"past", txt:"Over"};
   return {cls:n<=7?"soon":"up", txt:countdownLabel(n)};
 }
 function renderEvents(){
@@ -821,8 +827,8 @@ function renderEvents(){
   $("#evBudget").textContent = fmt(planned.filter(e=>!eventPaidTx(e)).reduce((a,e)=>a+e.cost,0));
   $("#evSpent").textContent  = fmt(txOfMonth(nowYM()).filter(t=>t.eventId).reduce((a,t)=>a+t.amount,0));
   if(eventsView==="events") $("#eventsSub").textContent = planned.length
-    ? `${planned.length} événement${planned.length>1?"s":""} à venir`
-    : "Planifie ceux auxquels tu veux participer";
+    ? `${planned.length} upcoming event${planned.length>1?"s":""}`
+    : "Plan the ones you want to attend";
 
   /* ---- carte mise en avant : le prochain événement prévu ---- */
   const next = planned[0];
@@ -831,16 +837,16 @@ function renderEvents(){
     const paid = eventPaidTx(next);
     const st = evStatus(next);
     $("#evFeatured").innerHTML = `<div class="evhero" data-id="${next.id}">
-      <div class="evhero-tab"><b>${d} ${MONTHS[m-1].slice(0,4)}.</b><span>${y}</span></div>
+      <div class="evhero-tab"><b>${d} ${MONTHS[m-1].slice(0,3)}</b><span>${y}</span></div>
       <div class="evhero-head">
-        <span class="evhero-k">Prochain événement</span>
+        <span class="evhero-k">Next event</span>
         <span class="evhero-st"><i></i>${st.txt}</span>
       </div>
       <div class="evhero-name">${escapeHtml(next.name)}</div>
-      <div class="evhero-info">🕘 ${next.time||"Heure libre"}${next.place?` · 📍 ${escapeHtml(next.place)}`:""}</div>
+      <div class="evhero-info">🕘 ${next.time||"Any time"}${next.place?` · 📍 ${escapeHtml(next.place)}`:""}</div>
       <div class="evhero-bar">
-        <span class="evhero-cost">${paid?`Payé <b>${fmt(paid.amount)} FCFA</b>`:(next.cost?`Prévu <b>${fmt(next.cost)} FCFA</b>`:"Gratuit / coût libre")}</span>
-        ${paid?`<span class="evhero-ok">✓ Réglé</span>`:`<button class="evhero-pay" data-act="pay">Payer</button>`}
+        <span class="evhero-cost">${paid?`Paid <b>${fmt(paid.amount)} FCFA</b>`:(next.cost?`Planned <b>${fmt(next.cost)} FCFA</b>`:"Free / no set cost")}</span>
+        ${paid?`<span class="evhero-ok">✓ Settled</span>`:`<button class="evhero-pay" data-act="pay">Pay</button>`}
       </div>
     </div>`;
     const card = $("#evFeatured .evhero");
@@ -849,9 +855,9 @@ function renderEvents(){
     if(pay) pay.addEventListener("click",ev=>{ ev.stopPropagation(); openPayEvent(next.id); });
   } else {
     $("#evFeatured").innerHTML = `<div class="evhero empty-hero">
-      <div class="evhero-name">Aucun événement prévu</div>
-      <div class="evhero-info">Concert, mariage, conférence… planifie le prochain et prévois son budget.</div>
-      <div class="evhero-bar"><span class="evhero-cost">Commence maintenant</span><button class="evhero-pay" id="evHeroAdd">＋ Planifier</button></div>
+      <div class="evhero-name">No events planned</div>
+      <div class="evhero-info">Concert, wedding, conference… plan the next one and budget for it.</div>
+      <div class="evhero-bar"><span class="evhero-cost">Start now</span><button class="evhero-pay" id="evHeroAdd">＋ Plan</button></div>
     </div>`;
     $("#evHeroAdd").addEventListener("click",()=>openEventSheet());
   }
@@ -868,14 +874,14 @@ function renderEvents(){
   if(q) list = list.filter(e=>[e.name,e.place,e.note].some(x=>(x||"").toLowerCase().includes(q)));
   if(evDay){
     const [, m, d] = evDay.split("-").map(Number);
-    $("#evListTitle").textContent = `Le ${d} ${MONTHS[m-1]}`;
-    $("#evClearDay").textContent = "Tout voir";
+    $("#evListTitle").textContent = `${d} ${MONTHS[m-1]}`;
+    $("#evClearDay").textContent = "See all";
   } else {
-    $("#evListTitle").textContent = {all:"Mes événements", upcoming:"À venir", topay:"À payer", past:"Passés"}[evFilter];
+    $("#evListTitle").textContent = {all:"My events", upcoming:"Upcoming", topay:"To pay", past:"Past"}[evFilter];
     $("#evClearDay").textContent = "";
   }
   $("#evGrid").innerHTML = list.length ? list.map(eventTile).join("")
-    : `<div class="empty" style="grid-column:1/-1;">${q||evDay||evFilter!=="all" ? "Aucun événement ne correspond." : "Aucun événement pour l'instant."}</div>`;
+    : `<div class="empty" style="grid-column:1/-1;">${q||evDay||evFilter!=="all" ? "No matching events." : "No events yet."}</div>`;
   $$("#evGrid .evc").forEach(el=>el.addEventListener("click",()=>openEventDetail(el.dataset.id)));
 }
 function eventTile(e){
@@ -889,7 +895,7 @@ function eventTile(e){
     <div class="evc-st ${st.cls}"><i></i>${st.txt}</div>
     <div class="evc-l">📅 ${evDateLabel(e)}</div>
     <div class="evc-l">🕘 ${e.time||"—"}</div>
-    <div class="evc-l">💰 ${paid?fmt(paid.amount):(e.cost?fmt(e.cost):"Gratuit")}</div>
+    <div class="evc-l">💰 ${paid?fmt(paid.amount):(e.cost?fmt(e.cost):"Free")}</div>
   </div>`;
 }
 
@@ -948,7 +954,7 @@ function openEventDetail(id){
   const line = (k,v)=>`<div class="statline"><span class="sl">${k}</span><span class="sv">${v}</span></div>`;
   openSheet(`
     <div class="evdetail-top">
-      <div class="evdate"><div class="evd">${d}</div><div class="evm">${MONTHS[m-1].slice(0,4)}.</div></div>
+      <div class="evdate"><div class="evd">${d}</div><div class="evm">${MONTHS[m-1].slice(0,3)}</div></div>
       <div style="flex:1;min-width:0;">
         <h3 style="margin:0 0 4px;">${escapeHtml(e.name)}</h3>
         <div class="evc-st ${st.cls}"><i></i>${st.txt}</div>
@@ -956,24 +962,24 @@ function openEventDetail(id){
     </div>
     <div class="evfacts">
       <div class="evfact"><span>📅</span><b>${evDateLabel(e)}</b></div>
-      <div class="evfact"><span>🕘</span><b>${e.time||"Heure libre"}</b></div>
-      <div class="evfact"><span>💰</span><b>${paid?fmt(paid.amount):(e.cost?fmt(e.cost):"Gratuit")}</b></div>
+      <div class="evfact"><span>🕘</span><b>${e.time||"Any time"}</b></div>
+      <div class="evfact"><span>💰</span><b>${paid?fmt(paid.amount):(e.cost?fmt(e.cost):"Free")}</b></div>
     </div>
-    ${line("Lieu", e.place?escapeHtml(e.place):"—")}
-    ${line("Coût prévu", e.cost?fmtF(e.cost):"—")}
-    ${line("Paiement", paid?`Payé le ${new Date(paid.date).toLocaleDateString("fr-FR")}`:"Pas encore payé")}
+    ${line("Place", e.place?escapeHtml(e.place):"—")}
+    ${line("Planned cost", e.cost?fmtF(e.cost):"—")}
+    ${line("Payment", paid?`Paid on ${new Date(paid.date).toLocaleDateString("en-GB")}`:"Not paid yet")}
     ${e.note?line("Note", escapeHtml(e.note)):""}
     <div style="height:16px;"></div>
     ${e.status==="annule" ? "" : (paid
-      ? `<button class="btn ghost" id="edUnpay">Annuler le paiement</button><div class="small" style="text-align:center;margin-top:6px;">La dépense de ${fmtF(paid.amount)} sera retirée de ton historique.</div>`
-      : `<button class="btn" id="edPay">Payer${e.cost?" "+fmtF(e.cost):""}</button>`)}
+      ? `<button class="btn ghost" id="edUnpay">Undo payment</button><div class="small" style="text-align:center;margin-top:6px;">The ${fmtF(paid.amount)} expense will be removed from your history.</div>`
+      : `<button class="btn" id="edPay">Pay${e.cost?" "+fmtF(e.cost):""}</button>`)}
     <div style="height:10px;"></div>
-    <button class="btn ghost" id="edEdit">Modifier l'événement</button>
+    <button class="btn ghost" id="edEdit">Edit event</button>
   `);
   if($("#edPay")) $("#edPay").addEventListener("click",()=>openPayEvent(id));
   if($("#edUnpay")) $("#edUnpay").addEventListener("click",()=>{
     S.tx = S.tx.filter(t=>t.eventId!==id);
-    save();closeSheet();toast("Paiement annulé — dépense retirée");renderAll();
+    save();closeSheet();toast("Payment undone — expense removed");renderAll();
   });
   $("#edEdit").addEventListener("click",()=>openEventSheet(id));
 }
@@ -981,30 +987,30 @@ function openEventSheet(id, presetDate){
   const e = id ? S.events.find(x=>x.id===id) : null;
   const isNew = !e;
   openSheet(`
-    <h3>${isNew?"Planifier un événement":"Modifier l'événement"}</h3>
-    <label class="fld">Nom de l'événement</label>
-    <input id="evName" value="${e?escapeHtml(e.name):""}" placeholder="ex : Concert, mariage d'Awa, conférence…" />
+    <h3>${isNew?"Plan an event":"Edit event"}</h3>
+    <label class="fld">Event name</label>
+    <input id="evName" value="${e?escapeHtml(e.name):""}" placeholder="e.g. Concert, Awa's wedding, conference…" />
     <div style="display:flex;gap:10px;">
       <div style="flex:1;"><label class="fld">Date</label><input id="evDate" type="date" value="${e?e.date:(presetDate||todayDate())}" /></div>
-      <div style="flex:1;"><label class="fld">Heure (optionnel)</label><input id="evTime" type="time" value="${e?e.time||"":""}" /></div>
+      <div style="flex:1;"><label class="fld">Time (optional)</label><input id="evTime" type="time" value="${e?e.time||"":""}" /></div>
     </div>
-    <label class="fld">Lieu (optionnel)</label>
-    <input id="evPlace" value="${e?escapeHtml(e.place||""):""}" placeholder="ex : Palais des congrès" />
-    <label class="fld">Coût prévu (FCFA, optionnel)</label>
-    <input id="evCost" inputmode="numeric" value="${e&&e.cost?fmt(e.cost):""}" placeholder="billet, tenue, transport…" />
-    <label class="fld">Note (optionnel)</label>
-    <input id="evNote" value="${e?escapeHtml(e.note||""):""}" placeholder="ex : y aller avec Koffi" />
+    <label class="fld">Place (optional)</label>
+    <input id="evPlace" value="${e?escapeHtml(e.place||""):""}" placeholder="e.g. Convention center" />
+    <label class="fld">Planned cost (FCFA, optional)</label>
+    <input id="evCost" inputmode="numeric" value="${e&&e.cost?fmt(e.cost):""}" placeholder="ticket, outfit, transport…" />
+    <label class="fld">Note (optional)</label>
+    <input id="evNote" value="${e?escapeHtml(e.note||""):""}" placeholder="e.g. go with Koffi" />
     ${isNew?"":`
-      <label class="fld">Statut</label>
+      <label class="fld">Status</label>
       <div class="seg" id="evStatus">
-        <button type="button" data-s="prevu" class="${e.status!=="annule"?"on":""}">Je participe</button>
-        <button type="button" data-s="annule" class="${e.status==="annule"?"on":""}">Annulé</button>
+        <button type="button" data-s="prevu" class="${e.status!=="annule"?"on":""}">I'm going</button>
+        <button type="button" data-s="annule" class="${e.status==="annule"?"on":""}">Cancelled</button>
       </div>`}
     <div style="height:14px;"></div>
-    <button class="btn" id="evSave">${isNew?"Planifier":"Enregistrer"}</button>
+    <button class="btn" id="evSave">${isNew?"Plan":"Save"}</button>
     ${isNew?"":`<div style="text-align:center;margin-top:12px;">
-      <button class="danger-link" id="evDel">🗑 Supprimer l'événement</button>
-      ${eventPaidTx(e)?`<div class="small" style="margin-top:4px;">La dépense déjà payée reste dans ton historique.</div>`:""}
+      <button class="danger-link" id="evDel">🗑 Delete event</button>
+      ${eventPaidTx(e)?`<div class="small" style="margin-top:4px;">The expense already paid stays in your history.</div>`:""}
     </div>`}
   `);
   let status = e ? e.status : "prevu";
@@ -1020,12 +1026,12 @@ function openEventSheet(id, presetDate){
                   cost:Number($("#evCost").value.replace(/\D/g,""))||0, note:$("#evNote").value.trim(), status};
     if(isNew) S.events.push({id:uid(), ...data});
     else Object.assign(e, data);
-    save();closeSheet();toast(isNew?"Événement planifié ✅":"Événement modifié ✅");renderAll();
+    save();closeSheet();toast(isNew?"Event planned ✅":"Event updated ✅");renderAll();
   });
   if(!isNew) $("#evDel").addEventListener("click",()=>{
     S.tx.forEach(t=>{ if(t.eventId===id) delete t.eventId; });  // la dépense payée devient ordinaire
     S.events = S.events.filter(x=>x.id!==id);
-    save();closeSheet();toast("Événement supprimé");renderAll();
+    save();closeSheet();toast("Event deleted");renderAll();
   });
 }
 // Payer l'événement : crée une dépense réelle reliée par eventId
@@ -1033,16 +1039,16 @@ function openPayEvent(id){
   const e = S.events.find(x=>x.id===id); if(!e) return;
   const defCat = S.cats.some(c=>c.id==="loisirs") ? "loisirs" : S.cats[0].id;
   openSheet(`
-    <h3>💳 Payer « ${escapeHtml(e.name)} »</h3>
-    <div class="small">Une dépense sera enregistrée dans ton historique et déduite de ton argent disponible (${fmtF(soldeGlobal())}).</div>
-    <label class="fld">Montant payé (FCFA)</label>
+    <h3>💳 Pay “${escapeHtml(e.name)}”</h3>
+    <div class="small">An expense will be saved in your history and deducted from your available money (${fmtF(soldeGlobal())}).</div>
+    <label class="fld">Amount paid (FCFA)</label>
     <input id="epAmt" inputmode="numeric" value="${e.cost?fmt(e.cost):""}" placeholder="0" />
-    <label class="fld">Catégorie</label>
+    <label class="fld">Category</label>
     <select id="epCat">${S.cats.map(c=>`<option value="${c.id}" ${c.id===defCat?"selected":""}>${c.icon} ${c.name}</option>`).join("")}</select>
-    <label class="fld">Date du paiement</label>
+    <label class="fld">Payment date</label>
     <input id="epDate" type="date" value="${todayDate()}" />
     <div style="height:14px;"></div>
-    <button class="btn" id="epSave">Enregistrer la dépense</button>
+    <button class="btn" id="epSave">Save expense</button>
   `);
   $("#epAmt").addEventListener("input",ev=>{const d=ev.target.value.replace(/\D/g,"");ev.target.value=d?fmt(d):"";});
   setTimeout(()=>$("#epAmt").focus(),120);
@@ -1050,7 +1056,7 @@ function openPayEvent(id){
     const amt = Number($("#epAmt").value.replace(/\D/g,""));
     if(!amt){ shake($("#epAmt")); return; }
     S.tx.push({id:uid(), amount:amt, catId:$("#epCat").value, note:e.name, date:dateFromInput($("#epDate").value), eventId:e.id});
-    save();closeSheet();toast("Événement payé — dépense enregistrée");renderAll();
+    save();closeSheet();toast("Event paid — expense saved");renderAll();
   });
 }
 $("#addEvent").addEventListener("click",()=>
@@ -1067,8 +1073,8 @@ function setEventsView(v){
   eventsView = v;
   $$("#eventsSeg button").forEach(b=>b.classList.toggle("on", b.dataset.v===v));
   ["perso","routine","notes","events"].forEach(k=>{ $("#panel-"+k).style.display = v===k ? "" : "none"; });
-  $("#eventsTitle").textContent = {perso:"Mes objectifs", routine:"Ma routine", notes:"Mes post-it", events:"Événements"}[v];
-  const lbl = {perso:"Nouvel objectif", routine:"Nouvelle routine", notes:"Nouveau post-it", events:"Planifier un événement"}[v];
+  $("#eventsTitle").textContent = {perso:"My goals", routine:"My routine", notes:"My notes", events:"Events"}[v];
+  const lbl = {perso:"New goal", routine:"New routine", notes:"New note", events:"Plan an event"}[v];
   if(v==="routine") routineDay = todayKey();   // on revient toujours sur aujourd'hui
   $("#addEvent").setAttribute("aria-label", lbl); $("#addEvent").title = lbl;
   const c=$("#content"); if(c) c.scrollTop=0;
@@ -1083,12 +1089,12 @@ $$("#eventsSeg button").forEach(b=>b.addEventListener("click",()=>setEventsView(
    Chaque jour repart donc de zéro, et on peut revenir cocher un jour passé.
 ============================================================ */
 const RT_SLOTS = [
-  {id:"matin", name:"Matin",   icon:"🌅"},
-  {id:"jour",  name:"Journée", icon:"☀️"},
-  {id:"soir",  name:"Soir",    icon:"🌙"},
+  {id:"matin", name:"Morning", icon:"🌅"},
+  {id:"jour",  name:"Daytime", icon:"☀️"},
+  {id:"soir",  name:"Evening", icon:"🌙"},
 ];
 const RT_DAYS = [1,2,3,4,5,6,0];                 // ordre d'affichage : lundi -> dimanche
-const RT_LETTERS = {1:"L",2:"M",3:"M",4:"J",5:"V",6:"S",0:"D"};
+const RT_LETTERS = {1:"M",2:"T",3:"W",4:"T",5:"F",6:"S",0:"S"};
 let routineDay = null;                           // jour affiché "YYYY-MM-DD" (aujourd'hui par défaut)
 let routineFilter = "todo";
 const rtClosed = new Set();                      // groupes repliés (Matin / Journée / Soir)
@@ -1109,10 +1115,10 @@ function rtStreak(r){
   return n;
 }
 function rtDaysLabel(days){
-  if(days.length===7) return "Tous les jours";
+  if(days.length===7) return "Every day";
   const s = days.slice().sort().join();
-  if(s==="1,2,3,4,5") return "En semaine";
-  if(s==="0,6") return "Le week-end";
+  if(s==="1,2,3,4,5") return "Weekdays";
+  if(s==="0,6") return "Weekends";
   return RT_DAYS.filter(d=>days.includes(d)).map(d=>WEEKDAYS[d]).join(" ");
 }
 
@@ -1126,42 +1132,42 @@ function renderRoutines(){
   const days = Array.from({length:7}, (_,i)=>{ const d = new Date(mon); d.setDate(mon.getDate()+i); return d; });
   // 1er jour où une routine existait : avant, rien n'est prévu, donc rien n'est jamais « manqué »
   const firstDay = list.length ? list.map(r=>dayKey(new Date(r.createdAt))).sort()[0] : today;
-  $("#rtWeek").innerHTML = `<button class="rt-nav" data-nav="-7" aria-label="Semaine précédente">‹</button>`
+  $("#rtWeek").innerHTML = `<button class="rt-nav" data-nav="-7" aria-label="Previous week">‹</button>`
     + days.map(d=>{
       const dk = dayKey(d), its = list.filter(r=>rtOn(r, dk)), nd = its.filter(r=>rtDone(r, dk)).length;
       const mark = !its.length || dk>today ? "" : nd===its.length ? "ok" : nd ? "part" : "";
       return `<button class="rt-day${dk===k?" sel":""}${dk===today?" td":""}${dk>today?" fut":""}${dk<firstDay?" pre":""}" data-day="${dk}">
         <span class="wd">${WEEKDAYS[d.getDay()].replace(".","")}</span><span class="dn">${d.getDate()}</span><i class="${mark}"></i></button>`;
     }).join("")
-    + `<button class="rt-nav" data-nav="7" aria-label="Semaine suivante">›</button>`;
+    + `<button class="rt-nav" data-nav="7" aria-label="Next week">›</button>`;
 
   /* --- liste du jour --- */
   const items = list.filter(r=>rtOn(r, k));
   const nDone = items.filter(r=>rtDone(r, k)).length;
-  const dayName = k===today ? "aujourd'hui" : `le ${dayLabel(k)}`;
+  const dayName = k===today ? "today" : `on ${dayLabel(k)}`;
   if(eventsView==="routine") $("#eventsSub").textContent = items.length
-    ? `${nDone}/${items.length} faite${nDone>1?"s":""} ${dayName}` : "Tes habitudes de chaque jour";
+    ? `${nDone}/${items.length} done ${dayName}` : "Your daily habits";
   $$("#rtFilter button").forEach(b=>b.classList.toggle("on", b.dataset.f===routineFilter));
 
   const pct = items.length ? Math.round(nDone*100/items.length) : 0;
   $("#rtProgress").innerHTML = items.length ? `<div class="prog rt-prog">
-      <div class="head"><span class="name">${k===today?"Aujourd'hui":dayLabel(k)}</span><span class="vals">${nDone}/${items.length} · ${pct}%</span></div>
+      <div class="head"><span class="name">${k===today?"Today":dayLabel(k)}</span><span class="vals">${nDone}/${items.length} · ${pct}%</span></div>
       <div class="bar"><span style="width:${pct}%"></span></div></div>` : "";
 
   if(!list.length){
-    $("#rtList").innerHTML = `<div class="empty">Aucune routine pour l'instant.<br>Touche ＋ pour en créer une (ex : ⏰ Me lever à 6 h).</div>`;
+    $("#rtList").innerHTML = `<div class="empty">No routines yet.<br>Tap ＋ to create one (e.g. ⏰ Get up at 6 am).</div>`;
     return;
   }
   if(!items.length){
     // avant la création : la routine n'existait pas, ce n'est pas un jour manqué
     const existed = list.some(r=>dayKey(new Date(r.createdAt)) <= k);
-    $("#rtList").innerHTML = `<div class="empty">${existed ? `Rien de prévu ${dayName}.`
-      : "Tes routines n'existaient pas encore ce jour-là :<br>rien à rattraper."}</div>`;
+    $("#rtList").innerHTML = `<div class="empty">${existed ? `Nothing planned ${dayName}.`
+      : "Your routines didn't exist yet on that day:<br>nothing to catch up on."}</div>`;
     return;
   }
   const shown = items.filter(r=> routineFilter==="all" || (routineFilter==="done") === rtDone(r, k));
   if(!shown.length){
-    $("#rtList").innerHTML = `<div class="empty">${routineFilter==="todo" ? (future ? "Rien à cocher pour un jour à venir." : "Tout est fait 🎉") : "Rien de coché pour l'instant."}</div>`;
+    $("#rtList").innerHTML = `<div class="empty">${routineFilter==="todo" ? (future ? "Nothing to tick for a future day." : "All done 🎉") : "Nothing ticked yet."}</div>`;
     return;
   }
   $("#rtList").innerHTML = RT_SLOTS.map(sl=>{
@@ -1175,8 +1181,8 @@ function renderRoutines(){
         return `<div class="rt-item${ok?" done":""}" data-rt="${r.id}" role="checkbox" aria-checked="${ok}" tabindex="0">
           <span class="rt-box">${ok?"✓":""}</span>
           <span class="rt-t">${r.icon?escapeHtml(r.icon)+" ":""}${escapeHtml(r.title)}</span>
-          ${st>=2 ? `<span class="rt-streak">🔥 ${st} j</span>` : ""}
-          <button class="rt-edit" data-edit="${r.id}" aria-label="Modifier la routine">✏️</button>
+          ${st>=2 ? `<span class="rt-streak">🔥 ${st} d</span>` : ""}
+          <button class="rt-edit" data-edit="${r.id}" aria-label="Edit routine">✏️</button>
         </div>`;
       }).join("")}
     </div>`;
@@ -1185,14 +1191,14 @@ function renderRoutines(){
 
 function toggleRoutine(id){
   const k = routineDay;
-  if(k > todayKey()){ toast("Tu ne peux pas cocher un jour à venir"); return; }
+  if(k > todayKey()){ toast("You can't tick a future day"); return; }
   const arr = S.routineLog[k] = S.routineLog[k] || [];
   const i = arr.indexOf(id);
   if(i>=0) arr.splice(i,1); else arr.push(id);
   if(!arr.length) delete S.routineLog[k];
   save(); renderRoutines();
   const items = S.routines.filter(r=>rtOn(r, k));
-  if(i<0 && items.length && items.every(r=>rtDone(r, k))) toast("🎉 Routine du jour terminée !");
+  if(i<0 && items.length && items.every(r=>rtDone(r, k))) toast("🎉 Today's routine complete!");
 }
 $("#rtWeek").addEventListener("click", e=>{
   const b = e.target.closest("button"); if(!b) return;
@@ -1218,25 +1224,25 @@ function openRoutineSheet(id){
   const isNew = !id;
   let slot = r.slot, days = r.days.slice();
   openSheet(`
-    <h3>${isNew?"🔁 Nouvelle routine":"Modifier la routine"}</h3>
+    <h3>${isNew?"🔁 New routine":"Edit routine"}</h3>
     <label class="fld">Routine</label>
     <div class="rt-titlerow">
-      <input id="rtIcon" value="${escapeHtml(r.icon||"")}" placeholder="⏰" maxlength="4" aria-label="Emoji (optionnel)" />
-      <input id="rtTitle" value="${escapeHtml(r.title)}" placeholder="ex : Me lever à 6 h" />
+      <input id="rtIcon" value="${escapeHtml(r.icon||"")}" placeholder="⏰" maxlength="4" aria-label="Emoji (optional)" />
+      <input id="rtTitle" value="${escapeHtml(r.title)}" placeholder="e.g. Get up at 6 am" />
     </div>
-    <label class="fld">Moment de la journée</label>
+    <label class="fld">Time of day</label>
     <div class="seg" id="rtSlot">${RT_SLOTS.map(s=>`<button type="button" data-s="${s.id}">${s.icon} ${s.name}</button>`).join("")}</div>
-    <label class="fld" style="margin-top:0;">Jours</label>
+    <label class="fld" style="margin-top:0;">Days</label>
     <div class="rt-days" id="rtDays">${RT_DAYS.map(d=>`<button type="button" class="rt-dchip" data-d="${d}" aria-label="${WEEKDAYS[d]}">${RT_LETTERS[d]}</button>`).join("")}</div>
     <div class="small" id="rtDaysLbl" style="margin-top:8px;"></div>
     <div style="height:16px;"></div>
-    <button class="btn" id="rtSave">Enregistrer</button>
-    ${isNew?"":`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="rtDel">🗑 Supprimer la routine</button></div>`}
+    <button class="btn" id="rtSave">Save</button>
+    ${isNew?"":`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="rtDel">🗑 Delete routine</button></div>`}
   `);
   const paint = ()=>{
     $$("#rtSlot button").forEach(b=>b.classList.toggle("on", b.dataset.s===slot));
     $$("#rtDays button").forEach(b=>b.classList.toggle("on", days.includes(Number(b.dataset.d))));
-    $("#rtDaysLbl").textContent = days.length ? rtDaysLabel(days) : "Choisis au moins un jour";
+    $("#rtDaysLbl").textContent = days.length ? rtDaysLabel(days) : "Pick at least one day";
   };
   paint();
   $$("#rtSlot button").forEach(b=>b.addEventListener("click",()=>{ slot = b.dataset.s; paint(); }));
@@ -1252,7 +1258,7 @@ function openRoutineSheet(id){
     const icon = $("#rtIcon").value.trim();
     if(isNew) S.routines.push({id:uid(), title, icon, slot, days, createdAt:todayISO()});
     else Object.assign(r, {title, icon, slot, days});
-    save(); closeSheet(); toast(isNew?"Routine créée 🔁":"Routine enregistrée"); renderRoutines();
+    save(); closeSheet(); toast(isNew?"Routine created 🔁":"Routine saved"); renderRoutines();
   });
   if(!isNew) $("#rtDel").addEventListener("click",()=>{
     S.routines = S.routines.filter(x=>x.id!==id);
@@ -1260,7 +1266,7 @@ function openRoutineSheet(id){
       S.routineLog[k] = S.routineLog[k].filter(x=>x!==id);
       if(!S.routineLog[k].length) delete S.routineLog[k];
     });
-    save(); closeSheet(); toast("Routine supprimée"); renderRoutines();
+    save(); closeSheet(); toast("Routine deleted"); renderRoutines();
   });
 }
 
@@ -1269,12 +1275,12 @@ function openRoutineSheet(id){
    La 1re ligne d'une note sert de titre. Épinglées en haut, puis les plus récentes.
 ============================================================ */
 const NOTE_COLORS = [
-  {id:"jaune",  bg:"#fff3a3", name:"Jaune"},
-  {id:"rose",   bg:"#ffd6e0", name:"Rose"},
-  {id:"bleu",   bg:"#d4e8ff", name:"Bleu"},
-  {id:"vert",   bg:"#d3f5df", name:"Vert"},
+  {id:"jaune",  bg:"#fff3a3", name:"Yellow"},
+  {id:"rose",   bg:"#ffd6e0", name:"Pink"},
+  {id:"bleu",   bg:"#d4e8ff", name:"Blue"},
+  {id:"vert",   bg:"#d3f5df", name:"Green"},
   {id:"orange", bg:"#ffe1b8", name:"Orange"},
-  {id:"violet", bg:"#e6dcff", name:"Violet"},
+  {id:"violet", bg:"#e6dcff", name:"Purple"},
 ];
 const noteBg = id => (NOTE_COLORS.find(c=>c.id===id) || NOTE_COLORS[0]).bg;
 function renderNotes(){
@@ -1283,17 +1289,17 @@ function renderNotes(){
   const list = notes.filter(n => !q || n.text.toLowerCase().includes(q))
     .sort((a,b)=> (b.pinned?1:0)-(a.pinned?1:0) || (b.updatedAt||"").localeCompare(a.updatedAt||""));
   if(eventsView==="notes") $("#eventsSub").textContent = notes.length
-    ? `${notes.length} note${notes.length>1?"s":""}` : "Tes idées, rappels et pense-bêtes";
+    ? `${notes.length} note${notes.length>1?"s":""}` : "Your ideas, reminders and memos";
   $("#ntGrid").innerHTML = list.length ? list.map(n=>{
     const [title, ...rest] = n.text.split("\n");
     const d = new Date(n.updatedAt || n.createdAt || Date.now());
     return `<button class="note" data-id="${n.id}" style="background:${noteBg(n.color)}">
-      ${n.pinned?`<span class="nt-pin" aria-label="Épinglée">📌</span>`:""}
+      ${n.pinned?`<span class="nt-pin" aria-label="Pinned">📌</span>`:""}
       <span class="nt-title">${escapeHtml(title)}</span>
       ${rest.join("\n").trim()?`<span class="nt-body">${escapeHtml(rest.join("\n").trim())}</span>`:""}
       <span class="nt-date">${shortDay(d)}</span>
     </button>`;
-  }).join("") : `<div class="empty" style="grid-column:1/-1;">${q ? "Aucune note ne correspond." : "Aucune note pour l'instant.<br>Touche ＋ pour coller ton premier post-it."}</div>`;
+  }).join("") : `<div class="empty" style="grid-column:1/-1;">${q ? "No matching notes." : "No notes yet.<br>Tap ＋ to stick your first note."}</div>`;
 }
 $("#ntSearch").addEventListener("input", renderNotes);
 $("#ntGrid").addEventListener("click", e=>{
@@ -1305,16 +1311,16 @@ function openNoteSheet(id){
   const isNew = !id;
   let color = n.color || "jaune", pinned = !!n.pinned;
   openSheet(`
-    <h3>${isNew?"📝 Nouveau post-it":"Modifier le post-it"}</h3>
-    <textarea id="ntText" class="pl-ta nt-ta" placeholder="Titre sur la 1re ligne&#10;puis ta note…" style="background:${noteBg(color)}">${escapeHtml(n.text)}</textarea>
-    <label class="fld">Couleur</label>
+    <h3>${isNew?"📝 New note":"Edit note"}</h3>
+    <textarea id="ntText" class="pl-ta nt-ta" placeholder="Title on the first line&#10;then your note…" style="background:${noteBg(color)}">${escapeHtml(n.text)}</textarea>
+    <label class="fld">Color</label>
     <div class="nt-colors">${NOTE_COLORS.map(c=>`<button class="nt-sw${c.id===color?" on":""}" data-c="${c.id}" style="background:${c.bg}" aria-label="${c.name}"></button>`).join("")}</div>
     <div style="height:12px;"></div>
-    <button class="btn ghost" id="ntPin">${pinned?"📌 Épinglée en haut — retirer":"📌 Épingler en haut"}</button>
+    <button class="btn ghost" id="ntPin">${pinned?"📌 Pinned to top — unpin":"📌 Pin to top"}</button>
     <div style="height:10px;"></div>
-    <button class="btn" id="ntSave">Enregistrer</button>
-    ${isNew?"":`<div class="small" style="text-align:center;margin-top:10px;">Créée le ${shortDay(new Date(n.createdAt))} ${new Date(n.createdAt).getFullYear()}</div>
-    <div style="text-align:center;margin-top:8px;"><button class="danger-link" id="ntDel">🗑 Supprimer le post-it</button></div>`}
+    <button class="btn" id="ntSave">Save</button>
+    ${isNew?"":`<div class="small" style="text-align:center;margin-top:10px;">Created on ${shortDay(new Date(n.createdAt))} ${new Date(n.createdAt).getFullYear()}</div>
+    <div style="text-align:center;margin-top:8px;"><button class="danger-link" id="ntDel">🗑 Delete note</button></div>`}
   `);
   if(isNew) setTimeout(()=>{ const t=$("#ntText"); if(t) t.focus(); },120);
   $$("#sheetBody .nt-sw").forEach(b=>b.addEventListener("click",()=>{
@@ -1324,18 +1330,18 @@ function openNoteSheet(id){
   }));
   $("#ntPin").addEventListener("click",()=>{
     pinned = !pinned;
-    $("#ntPin").textContent = pinned ? "📌 Épinglée en haut — retirer" : "📌 Épingler en haut";
+    $("#ntPin").textContent = pinned ? "📌 Pinned to top — unpin" : "📌 Pin to top";
   });
   $("#ntSave").addEventListener("click",()=>{
     const text = $("#ntText").value.replace(/\s+$/,"").replace(/^\s*\n/,"");
     if(!text.trim()){ shake($("#ntText")); return; }
     if(isNew) S.notes.push({id:uid(), text, color, pinned, createdAt:todayISO(), updatedAt:todayISO()});
     else { if(n.text!==text) n.updatedAt = todayISO(); n.text = text; n.color = color; n.pinned = pinned; }
-    save(); closeSheet(); toast(isNew?"Post-it ajouté 📝":"Post-it enregistré"); renderNotes();
+    save(); closeSheet(); toast(isNew?"Note added 📝":"Note saved"); renderNotes();
   });
   if(!isNew) $("#ntDel").addEventListener("click",()=>{
     S.notes = S.notes.filter(x=>x.id!==id);
-    save(); closeSheet(); toast("Post-it supprimé"); renderNotes();
+    save(); closeSheet(); toast("Note deleted"); renderNotes();
   });
 }
 
@@ -1347,8 +1353,9 @@ const planDone = p => hasMeasure(p) ? measureTotal(p) >= p.measure.target : !!p.
 const hasMeasure   = p => !!(p.measure && p.measure.target>0);
 const measureTotal = p => (p.logs||[]).reduce((t,l)=>t+l.amount,0);
 const logOn        = (p,k) => (p.logs||[]).filter(l=>l.date===k).reduce((t,l)=>t+l.amount,0);
-const fmtQty = v => (Math.round(v*100)/100).toLocaleString("fr-FR",{maximumFractionDigits:2});
-const fmtPct = v => v>=10 || v===0 ? String(Math.floor(v)) : v.toLocaleString("fr-FR",{maximumFractionDigits:1});
+// « 2.5 » et « 5 000 » (point décimal anglais, espace pour les milliers comme les montants FCFA)
+const fmtQty = v => (Math.round(v*100)/100).toLocaleString("en-GB",{maximumFractionDigits:2}).replace(/,/g," ");
+const fmtPct = v => v>=10 || v===0 ? String(Math.floor(v)) : v.toLocaleString("en-GB",{maximumFractionDigits:1});
 // quantité lisible : en heures « 2 h 40 min » plutôt que « 2,67 h »
 function fmtAmt(p, v){
   if(p.measure.unit!=="h") return `${fmtQty(v)} ${escapeHtml(p.measure.unit)}`;
@@ -1380,10 +1387,10 @@ function measureForecast(p){
 const longDay = k => { const d = keyDate(k); return `${shortDay(d)} ${d.getFullYear()}`; };
 function inDays(k){
   const n = daysUntil(k);
-  if(n<=0) return "aujourd'hui";
-  if(n<60) return `dans ${n} jour${n>1?"s":""}`;
-  if(n<730) return `dans ${Math.round(n/30.4)} mois`;
-  return `dans ${(n/365.25).toLocaleString("fr-FR",{maximumFractionDigits:1})} ans`;
+  if(n<=0) return "today";
+  if(n<60) return `in ${n} day${n>1?"s":""}`;
+  if(n<730) return `in ${Math.round(n/30.4)} months`;
+  return `in ${(n/365.25).toLocaleString("en-GB",{maximumFractionDigits:1})} years`;
 }
 function addMeasureLog(p, v, date){
   const was = planDone(p);
@@ -1392,7 +1399,7 @@ function addMeasureLog(p, v, date){
   p.doneAt = planDone(p) ? (p.doneAt || todayISO()) : "";
   save(); renderPlans();
   const u = p.measure.unit;
-  toast(!was && planDone(p) ? "🎉 Objectif atteint !" : `+${fmtAmt(p,v)} — total ${fmtAmt(p,measureTotal(p))}`);
+  toast(!was && planDone(p) ? "🎉 Goal reached!" : `+${fmtAmt(p,v)} — total ${fmtAmt(p,measureTotal(p))}`);
 }
 
 function renderPlans(){
@@ -1405,12 +1412,12 @@ function renderPlans(){
   $("#plToday").textContent = `${tracked.filter(p=>logOn(p,todayKey())>0).length}/${tracked.length}`;
   $("#plDone").textContent  = done.length;
   if(eventsView==="perso") $("#eventsSub").textContent = active.length
-    ? `${active.length} objectif${active.length>1?"s":""} en cours`
-    : "Crée un objectif, avec ou sans suivi des heures";
+    ? `${active.length} goal${active.length>1?"s":""} in progress`
+    : "Create a goal, with or without hour tracking";
   $("#plansList").innerHTML = plans.length
-    ? (active.length ? active.map(planCard).join("") : `<div class="empty">Tous tes objectifs sont atteints 🎉</div>`)
-      + (done.length ? `<div class="section-title">✅ Objectifs atteints</div>` + done.map(planCard).join("") : "")
-    : `<div class="empty">Aucun objectif pour l'instant.<br>Touche ＋ pour en créer un (ex : 5000 h de guitare).</div>`;
+    ? (active.length ? active.map(planCard).join("") : `<div class="empty">All your goals are reached 🎉</div>`)
+      + (done.length ? `<div class="section-title">✅ Goals reached</div>` + done.map(planCard).join("") : "")
+    : `<div class="empty">No goals yet.<br>Tap ＋ to create one (e.g. 5000 h of guitar).</div>`;
 }
 function planCard(p){
   const ok = planDone(p), ms = hasMeasure(p);
@@ -1419,29 +1426,29 @@ function planCard(p){
         <div class="pl-title">${ok?"🏆 ":""}${escapeHtml(p.title)}</div>
         ${p.why?`<div class="small pl-why">${escapeHtml(p.why)}</div>`:""}
         ${ms && !ok ? (()=>{ const e = measureForecast(p).eta;   // avance ou recule selon le temps ajouté
-          return `<span class="pl-due">🏁 ${e ? `Fin prévue : ${longDay(e)} · ${inDays(e)}` : "Ajoute ton temps pour voir la date de fin"}</span>`; })() : ""}
+          return `<span class="pl-due">🏁 ${e ? `Expected finish: ${longDay(e)} · ${inDays(e)}` : "Add your time to see the finish date"}</span>`; })() : ""}
       </div>
       <div class="pl-btns">
-        ${ms?`<button class="iconbtn pl-edit" data-act="stats" aria-label="Évolution de l'objectif">📈</button>`:""}
-        <button class="iconbtn pl-edit" data-act="edit" aria-label="Modifier l'objectif">✏️</button>
+        ${ms?`<button class="iconbtn pl-edit" data-act="stats" aria-label="Goal progress">📈</button>`:""}
+        <button class="iconbtn pl-edit" data-act="edit" aria-label="Edit goal">✏️</button>
       </div>
     </div>`;
   // objectif simple (sans suivi des heures) : on le marque atteint soi-même
   if(!ms) return `<div class="card plan${ok?" ok":""}" data-id="${p.id}">${head}
-    ${ok && p.doneAt ? `<div class="small pl-today">✅ Atteint le ${longDay(dayKey(new Date(p.doneAt)))}</div>` : ""}
-    <button class="pl-toggle${ok?" undo":""}" data-act="toggle">${ok ? "↩️ Remettre en cours" : "✅ Marquer comme atteint"}</button>
+    ${ok && p.doneAt ? `<div class="small pl-today">✅ Reached on ${longDay(dayKey(new Date(p.doneAt)))}</div>` : ""}
+    <button class="pl-toggle${ok?" undo":""}" data-act="toggle">${ok ? "↩️ Back in progress" : "✅ Mark as reached"}</button>
   </div>`;
   const u = escapeHtml(p.measure.unit), tot = measureTotal(p), T = p.measure.target, pct = Math.min(100, tot*100/T);
   return `<div class="card plan${ok?" ok":""}" data-id="${p.id}">${head}
     <div class="prog"><div class="head"><span class="name">${fmtQty(tot)} / ${fmtQty(T)} ${u}</span><span class="vals">${fmtPct(pct)}%</span></div>
       <div class="bar"><span style="width:${pct}%"></span></div></div>
-    <div class="small pl-today">⏱️ Aujourd'hui : ${fmtAmt(p,logOn(p,todayKey()))}</div>
+    <div class="small pl-today">⏱️ Today: ${fmtAmt(p,logOn(p,todayKey()))}</div>
     <div class="pl-log">${p.measure.unit==="h"
       // en heures : deux cases chiffrées (le clavier du téléphone n'a pas « h » ni « : »)
-      ? `<label class="pl-hm"><input data-act="qty" data-part="h" inputmode="numeric" placeholder="0" aria-label="Heures faites aujourd'hui" /><span>h</span></label>
-         <label class="pl-hm"><input data-act="qty" data-part="m" inputmode="numeric" placeholder="0" aria-label="Minutes faites aujourd'hui" /><span>min</span></label>
-         <button data-act="log">＋ Ajouter</button>`
-      : `<input data-act="qty" inputmode="decimal" placeholder="Ajouter (${u}) pour aujourd'hui" aria-label="Quantité faite aujourd'hui" /><button data-act="log">＋ ${u}</button>`}</div>
+      ? `<label class="pl-hm"><input data-act="qty" data-part="h" inputmode="numeric" placeholder="0" aria-label="Hours done today" /><span>h</span></label>
+         <label class="pl-hm"><input data-act="qty" data-part="m" inputmode="numeric" placeholder="0" aria-label="Minutes done today" /><span>min</span></label>
+         <button data-act="log">＋ Add</button>`
+      : `<input data-act="qty" inputmode="decimal" placeholder="Add (${u}) for today" aria-label="Amount done today" /><button data-act="log">＋ ${u}</button>`}</div>
   </div>`;
 }
 // un seul écouteur pour toutes les cartes (elles sont redessinées à chaque changement)
@@ -1453,7 +1460,7 @@ $("#plansList").addEventListener("click",e=>{
   if(btn.dataset.act==="log") logFromCard(p, card);
   if(btn.dataset.act==="toggle" && !hasMeasure(p)){
     p.doneAt = p.doneAt ? "" : todayISO();
-    save(); renderPlans(); toast(p.doneAt ? "🎉 Objectif atteint !" : "Objectif remis en cours");
+    save(); renderPlans(); toast(p.doneAt ? "🎉 Goal reached!" : "Goal back in progress");
   }
 });
 $("#plansList").addEventListener("keydown",e=>{
@@ -1475,7 +1482,7 @@ function logFromCard(p, card){
 /* ----- Évolution d'un objectif : courbe du total + prévision ----- */
 const dayKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const keyDate = k => { const [y,m,d] = k.split("-").map(Number); return new Date(y,m-1,d); };
-const shortDay = d => `${d.getDate()} ${MONTHS[d.getMonth()].slice(0,4)}.`;
+const shortDay = d => `${d.getDate()} ${MONTHS[d.getMonth()].slice(0,3)}`;
 function openPlanStats(id){
   const p = S.plans.find(x=>x.id===id); if(!p || !hasMeasure(p)) return;
   const u = escapeHtml(p.measure.unit), T = p.measure.target, f = measureForecast(p);
@@ -1485,24 +1492,24 @@ function openPlanStats(id){
   for(let i=13;i>=0;i--){ const d = new Date(); d.setDate(d.getDate()-i); last14.push({k:dayKey(d), v:logOn(p,dayKey(d))}); }
   const max14 = Math.max(...last14.map(x=>x.v), 0);
   openSheet(`
-    <h3>📈 Évolution — ${escapeHtml(p.title)}</h3>
-    <div class="small">Commencé le ${longDay(start)} · il y a ${elapsed} jour${elapsed>1?"s":""}</div>
+    <h3>📈 Progress — ${escapeHtml(p.title)}</h3>
+    <div class="small">Started on ${longDay(start)} · ${elapsed} day${elapsed>1?"s":""} ago</div>
     <div style="height:12px;"></div>
     <div class="kpis">
-      <div class="kpi"><div class="k">Total</div><div class="v">${fmtQty(f.total)} ${u}</div><div class="h">sur ${fmtQty(T)} ${u} · ${fmtPct(Math.min(100,f.total*100/T))} %</div></div>
-      <div class="kpi"><div class="k">Moyenne / jour</div><div class="v">${fmtQty(f.avg)} ${u}</div><div class="h">${f.win?`sur les ${f.win} derniers jours`:"pas encore de données"}</div></div>
-      <div class="kpi"><div class="k">Fin prévue</div><div class="v">${f.eta ? longDay(f.eta) : "—"}</div><div class="h">${!f.eta ? "Ajoute ton temps pour l'estimer" : f.total>=T ? "objectif atteint" : inDays(f.eta)}</div></div>
-      <div class="kpi"><div class="k">Reste</div><div class="v">${fmtQty(Math.max(0, T - f.total))} ${u}</div><div class="h">plus tu avances vite, plus la fin se rapproche</div></div>
+      <div class="kpi"><div class="k">Total</div><div class="v">${fmtQty(f.total)} ${u}</div><div class="h">of ${fmtQty(T)} ${u} · ${fmtPct(Math.min(100,f.total*100/T))} %</div></div>
+      <div class="kpi"><div class="k">Average / day</div><div class="v">${fmtQty(f.avg)} ${u}</div><div class="h">${f.win?`over the last ${f.win} days`:"no data yet"}</div></div>
+      <div class="kpi"><div class="k">Expected finish</div><div class="v">${f.eta ? longDay(f.eta) : "—"}</div><div class="h">${!f.eta ? "Add your time to estimate it" : f.total>=T ? "goal reached" : inDays(f.eta)}</div></div>
+      <div class="kpi"><div class="k">Left</div><div class="v">${fmtQty(Math.max(0, T - f.total))} ${u}</div><div class="h">the faster you go, the sooner you finish</div></div>
     </div>
-    <div class="section-title" style="margin-top:16px;">Évolution du total</div>
+    <div class="section-title" style="margin-top:16px;">Total over time</div>
     <div class="chartwrap" id="msChartWrap"><canvas id="msChart"></canvas><div class="pl-tip" id="msTip"></div></div>
     <div class="chartlegend">
-      <span class="cl"><i style="background:var(--green)"></i>Réalisé</span>
-      ${f.eta && f.total<T ? `<span class="cl"><i class="dash"></i>Prévision</span>` : ""}
+      <span class="cl"><i style="background:var(--green)"></i>Done</span>
+      ${f.eta && f.total<T ? `<span class="cl"><i class="dash"></i>Forecast</span>` : ""}
     </div>
-    <div class="section-title" style="margin-top:16px;">14 derniers jours</div>
-    <div class="ms-bars" role="img" aria-label="${u} par jour sur les 14 derniers jours">
-      ${last14.map(x=>`<div class="ms-col" title="${dayLabel(x.k)} : ${fmtQty(x.v)} ${u}">
+    <div class="section-title" style="margin-top:16px;">Last 14 days</div>
+    <div class="ms-bars" role="img" aria-label="${u} per day over the last 14 days">
+      ${last14.map(x=>`<div class="ms-col" title="${dayLabel(x.k)}: ${fmtQty(x.v)} ${u}">
         <span class="ms-v">${x.v?fmtQty(x.v):""}</span>
         <span class="ms-b${x.k===todayKey()?" td":""}" style="height:${max14 ? Math.max(x.v?4:0, Math.round(x.v*60/max14)) : 0}px"></span>
         <span class="ms-d">${keyDate(x.k).getDate()}</span></div>`).join("")}
@@ -1556,7 +1563,7 @@ function drawMeasureChart(hi){
   }
   // dates : ~4 repères (avec l'année si la période est longue)
   const long = nd > 300;
-  const lab = k => { const d = keyDate(k); return long ? `${MONTHS[d.getMonth()].slice(0,4)}. ${d.getFullYear()}` : shortDay(d); };
+  const lab = k => { const d = keyDate(k); return long ? `${MONTHS[d.getMonth()].slice(0,3)} ${d.getFullYear()}` : shortDay(d); };
   ctx.textBaseline="top";
   const ticks = nd<=1 ? [0] : [...new Set([0, Math.round((nd-1)/3), Math.round(2*(nd-1)/3), nd-1])];
   ticks.forEach((i,j)=>{
@@ -1600,8 +1607,8 @@ function bindMeasureHover(){
     if(real===null && (pr===null || pr===undefined)){ tip.style.display="none"; drawMeasureChart(); return; }
     drawMeasureChart(i);
     tip.innerHTML = real!==null
-      ? `<b>${dayLabel(s.days[i])} ${s.days[i].slice(0,4)}</b><br>Total : ${fmtQty(real)} ${u}${s.perDay[s.days[i]]?`<br>+${fmtQty(s.perDay[s.days[i]])} ${u} ce jour`:""}`
-      : `<b>${dayLabel(s.days[i])} ${s.days[i].slice(0,4)}</b><br>Prévision : ${fmtQty(pr)} ${u}`;
+      ? `<b>${dayLabel(s.days[i])} ${s.days[i].slice(0,4)}</b><br>Total: ${fmtQty(real)} ${u}${s.perDay[s.days[i]]?`<br>+${fmtQty(s.perDay[s.days[i]])} ${u} that day`:""}`
+      : `<b>${dayLabel(s.days[i])} ${s.days[i].slice(0,4)}</b><br>Forecast: ${fmtQty(pr)} ${u}`;
     tip.style.display = "block";
     tip.style.left = Math.min(Math.max(s.x(i) - tip.offsetWidth/2, 0), r.width - tip.offsetWidth) + "px";
   };
@@ -1616,28 +1623,28 @@ function openPlanSheet(id){
   const p = id ? S.plans.find(x=>x.id===id) : {title:"",why:""};
   const isNew = !id;
   openSheet(`
-    <h3>${isNew?"🎯 Nouvel objectif":"Modifier l'objectif"}</h3>
-    <label class="fld">Objectif</label>
-    <input id="plTitle" value="${escapeHtml(p.title)}" placeholder="ex : Maîtriser la guitare" />
-    <label class="fld">Pourquoi c'est important (optionnel)</label>
-    <input id="plWhy" value="${escapeHtml(p.why||"")}" placeholder="ex : Jouer sur scène avec mes amis" />
-    <label class="fld">Suivi</label>
+    <h3>${isNew?"🎯 New goal":"Edit goal"}</h3>
+    <label class="fld">Goal</label>
+    <input id="plTitle" value="${escapeHtml(p.title)}" placeholder="e.g. Master the guitar" />
+    <label class="fld">Why it matters (optional)</label>
+    <input id="plWhy" value="${escapeHtml(p.why||"")}" placeholder="e.g. Play on stage with my friends" />
+    <label class="fld">Tracking</label>
     <div class="seg" id="plMode">
-      <button type="button" data-m="h">⏱️ Suivre mes heures</button>
-      <button type="button" data-m="none">✅ Sans suivi</button>
+      <button type="button" data-m="h">⏱️ Track my hours</button>
+      <button type="button" data-m="none">✅ No tracking</button>
     </div>
     <div id="plMeasureBox">
-    <label class="fld">📏 Total à atteindre</label>
+    <label class="fld">📏 Total to reach</label>
     <div class="pl-measure">
-      <input id="plTarget" inputmode="decimal" value="${p.measure?fmtQty(p.measure.target).replace(/\s/g,""):""}" placeholder="ex : 5000" aria-label="Total à atteindre" />
-      <input id="plUnit" value="${escapeHtml(p.measure?p.measure.unit:"h")}" placeholder="h" aria-label="Unité" />
+      <input id="plTarget" inputmode="decimal" value="${p.measure?fmtQty(p.measure.target).replace(/\s/g,""):""}" placeholder="e.g. 5000" aria-label="Total to reach" />
+      <input id="plUnit" value="${escapeHtml(p.measure?p.measure.unit:"h")}" placeholder="h" aria-label="Unit" />
     </div>
-    <div class="small" style="margin-top:6px;">Chaque jour tu ajoutes ton temps : la date de fin se calcule toute seule et se rapproche quand tu travailles plus.</div>
+    <div class="small" style="margin-top:6px;">Add your time each day: the finish date updates by itself and gets closer the more you put in.</div>
     </div>
-    <div class="small" id="plNoneHint" style="margin-top:2px;">Pas d'heures à ajouter : tu marques l'objectif comme atteint quand c'est fait.</div>
+    <div class="small" id="plNoneHint" style="margin-top:2px;">No hours to add: just mark the goal as reached when it's done.</div>
     <div style="height:14px;"></div>
-    <button class="btn" id="plSave">Enregistrer</button>
-    ${isNew?"":`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="plDel">🗑 Supprimer l'objectif</button></div>`}
+    <button class="btn" id="plSave">Save</button>
+    ${isNew?"":`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="plDel">🗑 Delete goal</button></div>`}
   `);
   setTimeout(()=>{ const t=$("#plTitle"); if(t && isNew) t.focus(); },120);
   // avec ou sans suivi des heures (un objectif existant sans total est « sans suivi »)
@@ -1667,11 +1674,11 @@ function openPlanSheet(id){
     const q = isNew ? S.plans[S.plans.length-1] : p;
     if(hasMeasure(q)) q.doneAt = planDone(q) ? (q.doneAt || todayISO()) : "";
     else if(wasTracked) q.doneAt = "";
-    save(); closeSheet(); toast(isNew?"Objectif créé 🎯":"Objectif enregistré"); renderPlans();
+    save(); closeSheet(); toast(isNew?"Goal created 🎯":"Goal saved"); renderPlans();
   });
   if(!isNew) $("#plDel").addEventListener("click",()=>{
     S.plans = S.plans.filter(x=>x.id!==id);
-    save(); closeSheet(); toast("Objectif supprimé"); renderPlans();
+    save(); closeSheet(); toast("Goal deleted"); renderPlans();
   });
 }
 
@@ -1713,26 +1720,26 @@ function renderDebts(){
   const order = (a,b)=> (a.settled?1:0)-(b.settled?1:0) || b.date.localeCompare(a.date);
   const dettes   = S.debts.filter(d=>d.type==="dette").sort(order);
   const creances = S.debts.filter(d=>d.type==="creance").sort(order);
-  $("#dettesList").innerHTML   = dettes.length   ? dettes.map(debtRow).join("")   : `<div class="empty">Aucune dette. 🎉</div>`;
-  $("#creancesList").innerHTML = creances.length ? creances.map(debtRow).join("") : `<div class="empty">Personne ne te doit d'argent.</div>`;
+  $("#dettesList").innerHTML   = dettes.length   ? dettes.map(debtRow).join("")   : `<div class="empty">No debts. 🎉</div>`;
+  $("#creancesList").innerHTML = creances.length ? creances.map(debtRow).join("") : `<div class="empty">Nobody owes you money.</div>`;
   bindDebtRows();
 }
 function debtRow(d){
   const isDette = d.type==="dette";
-  const action = isDette ? "Marquer payé" : "Marquer reçu";
-  const doneLbl = isDette ? "Payé ✓" : "Reçu ✓";
+  const action = isDette ? "Mark paid" : "Mark received";
+  const doneLbl = isDette ? "Paid ✓" : "Received ✓";
   return `<div class="debt${d.settled?' done':''}" data-id="${d.id}">
     <div class="debt-top">
       <span class="debt-who">${escapeHtml(d.person||"—")}</span>
       <span class="debt-amt">${fmt(d.amount)} FCFA</span>
     </div>
-    ${d.lent?`<div class="small">💸 Prêt — ${d.settled?"remboursé, l'argent est revenu dans ton disponible":"retiré de ton argent disponible"}</div>`:""}
+    ${d.lent?`<div class="small">💸 Loan — ${d.settled?"paid back, the money is back in your available money":"taken out of your available money"}</div>`:""}
     ${d.note?`<div class="small">${escapeHtml(d.note)}</div>`:""}
     <div class="debt-actions">
       ${d.settled
-        ? `<span class="badge ok">${doneLbl}</span><button class="linkbtn" data-act="undo">Annuler</button>`
+        ? `<span class="badge ok">${doneLbl}</span><button class="linkbtn" data-act="undo">Undo</button>`
         : `<button class="btn sm" data-act="settle">${action}</button>`}
-      <button class="linkbtn danger" data-act="del">Supprimer</button>
+      <button class="linkbtn danger" data-act="del">Delete</button>
     </div>
   </div>`;
 }
@@ -1743,20 +1750,20 @@ function bindDebtRows(){
     const btn=(act)=>row.querySelector(`[data-act="${act}"]`);
     if(btn("settle")) btn("settle").addEventListener("click",()=>{
       settleDebt(d); save();
-      toast(d.lent?"Prêt remboursé — argent revenu dans le disponible"
-           :d.type==="dette"?"Dette payée — dépense enregistrée":"Créance reçue — revenu enregistré");
+      toast(d.lent?"Loan paid back — money back in available"
+           :d.type==="dette"?"Debt paid — expense recorded":"Money received — income recorded");
       renderAll();
     });
     if(btn("undo")) btn("undo").addEventListener("click",()=>{
       unsettleDebt(d); save();
-      toast(d.lent?"Remboursement annulé — prêt de nouveau en cours"
-           :d.type==="dette"?"Règlement annulé — dépense retirée":"Règlement annulé — revenu retiré");
+      toast(d.lent?"Repayment undone — loan open again"
+           :d.type==="dette"?"Payment undone — expense removed":"Payment undone — income removed");
       renderAll();
     });
     if(btn("del")) btn("del").addEventListener("click",()=>{
       if(d.lent && !d.settled) confirmDeleteLoan(d);
       else if(d.settled && !d.lent) confirmDeleteSettled(d);
-      else { S.debts=S.debts.filter(x=>x.id!==id); save(); toast("Supprimé"); renderAll(); }
+      else { S.debts=S.debts.filter(x=>x.id!==id); save(); toast("Deleted"); renderAll(); }
     });
   });
 }
@@ -1764,84 +1771,84 @@ function bindDebtRows(){
 // pour qu'aucune suppression ne modifie le solde par surprise.
 function confirmDeleteSettled(d){
   const isDette = d.type==="dette";
-  const mvt = isDette ? "la dépense" : "le revenu";
+  const mvt = isDette ? "the expense" : "the income";
   openSheet(`
-    <h3>🗑 Supprimer cette ligne</h3>
-    <div class="small">${escapeHtml(d.person||"—")} · <b>${fmt(d.amount)} FCFA</b> — déjà ${isDette?"payée":"reçue"}.<br>
-      Le règlement a créé ${mvt} correspondant${isDette?"e":""} dans ton historique.</div>
+    <h3>🗑 Delete this entry</h3>
+    <div class="small">${escapeHtml(d.person||"—")} · <b>${fmt(d.amount)} FCFA</b> — already ${isDette?"paid":"received"}.<br>
+      Settling it created ${mvt} that goes with it in your history.</div>
     <div style="height:14px;"></div>
-    <button class="btn" id="delKeep">Supprimer le suivi, garder ${mvt}</button>
-    <div class="small" style="margin-top:6px;">Ton argent global ne bouge pas.</div>
+    <button class="btn" id="delKeep">Delete the entry, keep ${mvt}</button>
+    <div class="small" style="margin-top:6px;">Your overall money doesn't change.</div>
     <div style="height:16px;"></div>
-    <button class="btn ghost" id="delBoth">Supprimer aussi ${mvt}</button>
-    <div class="small" style="margin-top:6px;">Comme si le règlement n'avait jamais eu lieu : ton solde ${isDette?"remontera":"baissera"} de ${fmt(d.amount)} FCFA.</div>
+    <button class="btn ghost" id="delBoth">Also delete ${mvt}</button>
+    <div class="small" style="margin-top:6px;">As if it was never settled: your balance will go ${isDette?"up":"down"} by ${fmt(d.amount)} FCFA.</div>
     <div style="height:14px;"></div>
-    <div style="text-align:center;"><button class="linkbtn" id="delCancel">Annuler</button></div>
+    <div style="text-align:center;"><button class="linkbtn" id="delCancel">Cancel</button></div>
   `);
   $("#delKeep").addEventListener("click",()=>{
     // le mouvement reste, mais devient une ligne ordinaire (plus de lien)
     S.tx.forEach(t=>{ if(t.debtId===d.id) delete t.debtId; });
     S.income.forEach(i=>{ if(i.debtId===d.id) delete i.debtId; });
     S.debts=S.debts.filter(x=>x.id!==d.id);
-    save();closeSheet();toast("Suivi supprimé — solde inchangé");renderAll();
+    save();closeSheet();toast("Entry deleted — balance unchanged");renderAll();
   });
   $("#delBoth").addEventListener("click",()=>{
     unsettleDebt(d);
     S.debts=S.debts.filter(x=>x.id!==d.id);
-    save();closeSheet();toast("Ligne et mouvement supprimés");renderAll();
+    save();closeSheet();toast("Entry and transaction deleted");renderAll();
   });
   $("#delCancel").addEventListener("click",closeSheet);
 }
 // Supprimer un prêt pas encore remboursé : l'argent revient-il, ou est-il perdu ?
 function confirmDeleteLoan(d){
   openSheet(`
-    <h3>🗑 Supprimer ce prêt</h3>
-    <div class="small">${escapeHtml(d.person||"—")} · <b>${fmt(d.amount)} FCFA</b> — pas encore remboursé.</div>
+    <h3>🗑 Delete this loan</h3>
+    <div class="small">${escapeHtml(d.person||"—")} · <b>${fmt(d.amount)} FCFA</b> — not paid back yet.</div>
     <div style="height:14px;"></div>
-    <button class="btn" id="lnLost">Il ne remboursera pas — argent perdu</button>
-    <div class="small" style="margin-top:6px;">Ton argent global ne bouge pas, et aucune dépense n'est créée.</div>
+    <button class="btn" id="lnLost">They won't pay back — money lost</button>
+    <div class="small" style="margin-top:6px;">Your overall money doesn't change, and no expense is created.</div>
     <div style="height:16px;"></div>
-    <button class="btn ghost" id="lnBack">Prêt annulé — remettre l'argent</button>
-    <div class="small" style="margin-top:6px;">Comme si le prêt n'avait jamais eu lieu : ton argent global remontera de ${fmt(d.amount)} FCFA.</div>
+    <button class="btn ghost" id="lnBack">Loan cancelled — put the money back</button>
+    <div class="small" style="margin-top:6px;">As if the loan never happened: your overall money will go up by ${fmt(d.amount)} FCFA.</div>
     <div style="height:14px;"></div>
-    <div style="text-align:center;"><button class="linkbtn" id="lnCancel">Annuler</button></div>
+    <div style="text-align:center;"><button class="linkbtn" id="lnCancel">Cancel</button></div>
   `);
   $("#lnLost").addEventListener("click",()=>{
     S.lostLoans = (S.lostLoans||0) + d.amount;
     S.debts=S.debts.filter(x=>x.id!==d.id);
-    save();closeSheet();toast("Prêt supprimé — argent perdu");renderAll();
+    save();closeSheet();toast("Loan deleted — money lost");renderAll();
   });
   $("#lnBack").addEventListener("click",()=>{
     S.debts=S.debts.filter(x=>x.id!==d.id);
-    save();closeSheet();toast("Prêt supprimé — argent remis dans le disponible");renderAll();
+    save();closeSheet();toast("Loan deleted — money back in available");renderAll();
   });
   $("#lnCancel").addEventListener("click",closeSheet);
 }
 function openAddDebt(type){
   const isDette = type==="dette";
   openSheet(`
-    <h3>${isDette?"＋ Nouvelle dette (je dois)":"＋ Nouvelle créance (on me doit)"}</h3>
+    <h3>${isDette?"＋ New debt (I owe)":"＋ New: owed to me"}</h3>
     ${isDette
-      ? `<div class="small">Quand tu la marqueras payée, une dépense du même montant sera enregistrée dans ton historique (l'argent sort du solde).</div>`
+      ? `<div class="small">When you mark it paid, an expense of the same amount will be recorded in your history (the money leaves your balance).</div>`
       : `<label class="fld">Type</label>
     <select id="dKind">
-      <option value="lent" selected>💸 Je lui prête de l'argent</option>
-      <option value="owed">🧾 Il me doit pour autre chose</option>
+      <option value="lent" selected>💸 I'm lending them money</option>
+      <option value="owed">🧾 They owe me for something else</option>
     </select>
     <div class="small" id="dKindInfo" style="margin-top:6px;"></div>`}
-    <label class="fld">${isDette?"À qui dois-tu ?":"Qui te doit ?"}</label>
-    <input id="dPerson" placeholder="ex : Awa, boutique, banque…" />
-    <label class="fld">Montant (FCFA)</label>
+    <label class="fld">${isDette?"Who do you owe?":"Who owes you?"}</label>
+    <input id="dPerson" placeholder="e.g. Awa, shop, bank…" />
+    <label class="fld">Amount (FCFA)</label>
     <input id="dAmt" inputmode="numeric" placeholder="0" />
-    <label class="fld">Note (optionnel)</label>
-    <input id="dNote" placeholder="ex : prêt, achat à crédit…" />
+    <label class="fld">Note (optional)</label>
+    <input id="dNote" placeholder="e.g. loan, bought on credit…" />
     <div style="height:14px;"></div>
-    <button class="btn" id="dSave">Ajouter</button>
+    <button class="btn" id="dSave">Add</button>
   `);
   $("#dAmt").addEventListener("input",e=>{const x=e.target.value.replace(/\D/g,"");e.target.value=x?fmt(x):"";});
   const kindInfo = ()=>{ $("#dKindInfo").textContent = $("#dKind").value==="lent"
-    ? "Le montant est retiré tout de suite de ton argent disponible, sans compter comme une dépense. Quand il te rembourse, l'argent revient (sans compter comme un revenu)."
-    : "Rien ne sort maintenant. Quand tu la marqueras reçue, un revenu du même montant sera enregistré dans ton historique."; };
+    ? "The amount is taken out of your available money right away, without counting as an expense. When they pay you back, the money comes back (without counting as income)."
+    : "Nothing leaves now. When you mark it received, income of the same amount will be recorded in your history."; };
   if(!isDette){ $("#dKind").addEventListener("change",kindInfo); kindInfo(); }
   setTimeout(()=>$("#dPerson").focus(),120);
   $("#dSave").addEventListener("click",()=>{
@@ -1849,7 +1856,7 @@ function openAddDebt(type){
     if(!amt){shake($("#dAmt"));return;}
     const lent = !isDette && $("#dKind").value==="lent";
     S.debts.push({id:uid(), type, person:$("#dPerson").value.trim()||"—", amount:amt, note:$("#dNote").value.trim(), date:todayISO(), settled:false, settledDate:"", ...(lent?{lent:true}:{})});
-    save();closeSheet();toast(isDette?"Dette ajoutée":lent?"Prêt ajouté — retiré du disponible":"Créance ajoutée");renderAll();
+    save();closeSheet();toast(isDette?"Debt added":lent?"Loan added — taken out of available":"Money owed to you added");renderAll();
   });
 }
 $("#debtsCard").addEventListener("click",()=>show("debts"));
@@ -1877,7 +1884,7 @@ function renderHistory(){
   // historique des revenus du mois (salaire + ponctuels)
   const incs = S.income.filter(i=>i.date.slice(0,7)===yms).sort((a,b)=>b.date.localeCompare(a.date));
   $("#histIncomeTotal").textContent = fmt(incs.reduce((a,i)=>a+i.amount,0)) + " FCFA";
-  $("#incomeList").innerHTML = incs.length ? incs.map(incomeRow).join("") : `<div class="empty">Aucun revenu ce mois.</div>`;
+  $("#incomeList").innerHTML = incs.length ? incs.map(incomeRow).join("") : `<div class="empty">No income this month.</div>`;
   bindIncomeRows("#incomeList");
 
   // répartition
@@ -1889,7 +1896,7 @@ function renderHistory(){
   $("#donutLegend").innerHTML = entries.length ? entries.map(([id,v])=>{
     const c=catById(id); const pct=total?Math.round(v/total*100):0;
     return `<div class="li"><span class="dot" style="background:${c.color}"></span><span class="ln">${c.name}</span><span class="lv">${fmt(v)} · ${pct}%</span></div>`;
-  }).join("") : `<div class="small">Aucune dépense ce mois.</div>`;
+  }).join("") : `<div class="small">No expenses this month.</div>`;
 
   // dépenses par jour & catégorie
   const byDay = {};
@@ -1910,7 +1917,7 @@ function renderHistory(){
       <div class="dayhead"><span class="dayname">${label}</span><span class="daytot">${fmt(dayTotal)} FCFA</span></div>
       ${rows}
     </div>`;
-  }).join("") : `<div class="empty">Aucune dépense ce mois.</div>`;
+  }).join("") : `<div class="empty">No expenses this month.</div>`;
 
   // comparaison
   const curT = totalOfMonth(cur), prevT = totalOfMonth(prev);
@@ -1919,13 +1926,13 @@ function renderHistory(){
   const d = curT - prevT;
   const de = $("#cmpDelta");
   if(prevT===0 && curT===0){ de.textContent=""; }
-  else if(d>0){ de.className="delta righted up"; de.textContent=`▲ +${fmt(d)} FCFA vs mois dernier`; }
-  else if(d<0){ de.className="delta righted down"; de.textContent=`▼ ${fmt(d)} FCFA vs mois dernier`; }
-  else { de.className="delta righted"; de.textContent="= identique au mois dernier"; }
+  else if(d>0){ de.className="delta righted up"; de.textContent=`▲ +${fmt(d)} FCFA vs last month`; }
+  else if(d<0){ de.className="delta righted down"; de.textContent=`▼ ${fmt(d)} FCFA vs last month`; }
+  else { de.className="delta righted"; de.textContent="= same as last month"; }
 
   // liste complète
   const list=[...txs].sort((a,b)=>b.date.localeCompare(a.date));
-  $("#fullList").innerHTML = list.length ? list.map(txRow).join("") : `<div class="empty">Aucune dépense ce mois.</div>`;
+  $("#fullList").innerHTML = list.length ? list.map(txRow).join("") : `<div class="empty">No expenses this month.</div>`;
   bindTxRows("#fullList");
 }
 function drawDonut(entries){
@@ -2023,12 +2030,12 @@ function statsSeries(){
 function renderStats(){
   const s = statsSeries();
   const nExp = s.exp.reduce((a,v)=>a+v,0);
-  $("#statsPeriodLbl").textContent = statsPeriod==="30j" ? "30 derniers jours"
-    : statsPeriod==="all" ? `depuis ${monthName(s.keys[0])}` : statsPeriod+" derniers mois";
+  $("#statsPeriodLbl").textContent = statsPeriod==="30j" ? "Last 30 days"
+    : statsPeriod==="all" ? `since ${monthName(s.keys[0])}` : "Last "+statsPeriod+" months";
   $("#statsTopLbl").textContent    = $("#statsPeriodLbl").textContent;
-  $("#statsSub").textContent = nExp ? `${fmtF(nExp)} dépensés sur la période` : "Évolution de tes dépenses";
+  $("#statsSub").textContent = nExp ? `${fmtF(nExp)} spent over the period` : "Your spending over time";
   drawLineChart(s);
-  $("#chartEmpty").innerHTML = nExp ? "" : `<div class="empty">Aucune dépense sur cette période.</div>`;
+  $("#chartEmpty").innerHTML = nExp ? "" : `<div class="empty">No expenses in this period.</div>`;
 
   /* ---- chiffres clés ---- */
   const cur = nowYM();
@@ -2043,13 +2050,14 @@ function renderStats(){
   const revPer = s.inc.reduce((a,v)=>a+v,0);
   const tauxEp = revPer ? Math.round((revPer-nExp)/revPer*100) : 0;
   const kpi=(k,v,h)=>`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div>${h?`<div class="h">${h}</div>`:""}</div>`;
+  const unitEn = s.unit==="mois" ? "month" : "day";   // s.unit reste "jour" | "mois" (comparé ailleurs)
   $("#statsKpis").innerHTML =
-    kpi("Total dépensé", fmt(nExp), statsPeriod==="all" ? `sur ${s.keys.length} mois` : "sur la période") +
-    kpi("Total encaissé", fmt(revPer), statsPeriod==="all" ? "salaires + revenus" : "sur la période") +
-    kpi(`Moyenne par ${s.unit}`, fmt(moy), active?`sur ${active} ${s.unit}${active>1?"s":""} avec dépenses`:"—") +
-    kpi("Dépense moyenne / jour", fmt(parJour), "ce mois-ci") +
-    kpi("Projection fin de mois", fmt(projec), `au rythme actuel (${dsMois} j)`) +
-    kpi("Part non dépensée", (revPer?tauxEp+" %":"—"), "des revenus de la période");
+    kpi("Total spent", fmt(nExp), statsPeriod==="all" ? `over ${s.keys.length} month${s.keys.length>1?"s":""}` : "over the period") +
+    kpi("Total received", fmt(revPer), statsPeriod==="all" ? "salary + income" : "over the period") +
+    kpi(`Average per ${unitEn}`, fmt(moy), active?`over ${active} ${unitEn}${active>1?"s":""} with expenses`:"—") +
+    kpi("Average spend / day", fmt(parJour), "this month") +
+    kpi("End-of-month projection", fmt(projec), `at the current pace (${dsMois} days)`) +
+    kpi("Share not spent", (revPer?tauxEp+" %":"—"), "of the period's income");
 
   /* ---- plan anti-découvert (seulement si la projection dépasse l'argent disponible) ---- */
   renderRescue(cur, jours, dsMois, depMois, parJour, projec);
@@ -2067,10 +2075,10 @@ function renderStats(){
       <div class="ch"><span class="cn">${c.icon} ${c.name}</span><span class="cv">${fmt(v)} · ${pct}%</span></div>
       <div class="bar"><span style="width:${Math.round(v/maxCat*100)}%;background:${c.color}"></span></div>
     </div>`;
-  }).join("") : `<div class="empty">Rien à afficher.</div>`;
+  }).join("") : `<div class="empty">Nothing to show.</div>`;
 
   /* ---- habitudes ---- */
-  const JOURS = ["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
+  const JOURS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
   const byDow = [0,0,0,0,0,0,0];
   txs.forEach(t=>{ byDow[new Date(t.date).getDay()] += t.amount; });
   const bestDow = byDow.indexOf(Math.max(...byDow));
@@ -2078,32 +2086,32 @@ function renderStats(){
   const iMax = s.exp.indexOf(Math.max(...s.exp));
   const posOnly = s.exp.map((v,i)=>[v,i]).filter(([v])=>v>0);
   const iMin = posOnly.length ? posOnly.sort((a,b)=>a[0]-b[0])[0][1] : -1;
-  const nom = i => i<0 ? "—" : (s.unit==="mois" ? monthName(s.keys[i]) : new Date(s.keys[i]+"T00:00:00").toLocaleDateString("fr-FR"));
+  const nom = i => i<0 ? "—" : (s.unit==="mois" ? monthName(s.keys[i]) : new Date(s.keys[i]+"T00:00:00").toLocaleDateString("en-GB"));
   const line=(k,v)=>`<div class="statline"><span class="sl">${k}</span><span class="sv">${v}</span></div>`;
   $("#statsHabits").innerHTML = txs.length ? (
-    line("Jour où tu dépenses le plus", byDow[bestDow] ? `${JOURS[bestDow]} · ${fmt(byDow[bestDow])}` : "—") +
-    line("Plus grosse dépense", `${catById(biggest.catId).icon} ${fmt(biggest.amount)}`) +
-    line(`${s.unit==="mois"?"Mois":"Jour"} le plus cher`, `${nom(iMax)} · ${fmt(s.exp[iMax])}`) +
-    line(`${s.unit==="mois"?"Mois":"Jour"} le moins cher`, iMin<0?"—":`${nom(iMin)} · ${fmt(s.exp[iMin])}`) +
-    line("Nombre de dépenses", txs.length) +
-    line("Ticket moyen", fmt(Math.round(nExp/txs.length)))
-  ) : `<div class="empty">Pas encore assez de dépenses pour dégager des habitudes.</div>`;
+    line("Day you spend the most", byDow[bestDow] ? `${JOURS[bestDow]} · ${fmt(byDow[bestDow])}` : "—") +
+    line("Biggest expense", `${catById(biggest.catId).icon} ${fmt(biggest.amount)}`) +
+    line(`Most expensive ${s.unit==="mois"?"month":"day"}`, `${nom(iMax)} · ${fmt(s.exp[iMax])}`) +
+    line(`Cheapest ${s.unit==="mois"?"month":"day"}`, iMin<0?"—":`${nom(iMin)} · ${fmt(s.exp[iMin])}`) +
+    line("Number of expenses", txs.length) +
+    line("Average expense", fmt(Math.round(nExp/txs.length)))
+  ) : `<div class="empty">Not enough expenses yet to spot any habits.</div>`;
 
   /* ---- détail période par période (du plus récent au plus ancien) ---- */
   const rows = s.keys.map((k,i)=>({k, i})).reverse().filter(r=>s.exp[r.i]||s.inc[r.i]);
   $("#statsMonths").innerHTML = rows.length ? rows.map(({k,i})=>{
     const solde = s.inc[i]-s.exp[i];
-    const label = s.unit==="mois" ? monthName(k) : new Date(k+"T00:00:00").toLocaleDateString("fr-FR");
+    const label = s.unit==="mois" ? monthName(k) : new Date(k+"T00:00:00").toLocaleDateString("en-GB");
     return `<div class="statline">
       <span class="sl" style="text-transform:capitalize;color:var(--ink);font-weight:700;">${label}</span>
       <span class="sv">
         <span style="color:var(--red)">−${fmt(s.exp[i])}</span>
         <span style="color:var(--muted);font-weight:600"> · </span>
         <span style="color:var(--green)">+${fmt(s.inc[i])}</span>
-        <div class="h" style="font-size:11px;color:${solde<0?"var(--red)":"var(--muted)"};font-weight:700;">solde ${solde<0?"":"+"}${fmt(solde)}</div>
+        <div class="h" style="font-size:11px;color:${solde<0?"var(--red)":"var(--muted)"};font-weight:700;">balance ${solde<0?"":"+"}${fmt(solde)}</div>
       </span>
     </div>`;
-  }).join("") : `<div class="empty">Aucun mouvement sur cette période.</div>`;
+  }).join("") : `<div class="empty">No transactions in this period.</div>`;
 }
 
 /* Plan anti-découvert : les dépenses prévues jusqu'au 10 du mois suivant (au rythme du
@@ -2162,33 +2170,33 @@ function renderRescue(cur, jours, dsMois, depMois, parJour, projec){
   /* --- argent récupérable (l'épargne n'est pas proposée) --- */
   const lent = sumLent();
   const extra = [];
-  if(lent>0)         extra.push(["🤝", "Demander le remboursement de l'argent prêté", lent]);
+  if(lent>0)         extra.push(["🤝", "Ask for the money you lent back", lent]);
 
   const line=(k,v)=>`<div class="statline"><span class="sl">${k}</span><span class="sv">${v}</span></div>`;
   box.innerHTML = `<div class="card rescue">
-    <div class="section-title">🚨 Éviter le découvert</div>
+    <div class="section-title">🚨 Avoid going overdrawn</div>
     <div class="alert bad"><span class="ico">⚠️</span><div>${dispo<0
-      ? `Tu es déjà à découvert de <span class="amt">${fmtF(-dispo)}</span>.${reste?` Au rythme de tes dépenses quotidiennes, tu dépenserais encore <span class="amt">${fmtF(reste)}</span> d'ici le ${untilLbl}.`:""}`
-      : `Au rythme de tes dépenses quotidiennes, tu dépenserais encore <span class="amt">${fmtF(reste)}</span> d'ici le ${untilLbl}, mais il ne te reste que <span class="amt">${fmtF(dispo)}</span>. Il manquerait <span class="amt">${fmtF(manque)}</span>.`}</div></div>
+      ? `You're already overdrawn by <span class="amt">${fmtF(-dispo)}</span>.${reste?` At your daily spending rate, you'd spend another <span class="amt">${fmtF(reste)}</span> by ${untilLbl}.`:""}`
+      : `At your daily spending rate, you'd spend another <span class="amt">${fmtF(reste)}</span> by ${untilLbl}, but you only have <span class="amt">${fmtF(dispo)}</span> left. You'd be short <span class="amt">${fmtF(manque)}</span>.`}</div></div>
 
     ${left>0 ? `<div class="rs-goal">
-      <div class="rs-k">Pour tenir sans découvert jusqu'au ${untilLbl}</div>
-      <div class="rs-v">${dispo>0 ? `${fmtF(perDay)} <small>max / jour</small>` : `0 FCFA <small>de dépense en plus</small>`}</div>
-      <div class="rs-h">pendant ${left} jour${left>1?"s":""} · tes dépenses quotidiennes : ${fmtF(dailyRate)} / jour${effort>0?` (−${effort} %)`:""}</div>
+      <div class="rs-k">To avoid going overdrawn until ${untilLbl}</div>
+      <div class="rs-v">${dispo>0 ? `${fmtF(perDay)} <small>max / day</small>` : `0 FCFA <small>of extra spending</small>`}</div>
+      <div class="rs-h">for ${left} day${left>1?"s":""} · your daily spending: ${fmtF(dailyRate)} / day${effort>0?` (−${effort}%)`:""}</div>
     </div>` : ""}
 
-    ${cuts.length ? `<div class="rs-sub">Où réduire</div>
+    ${cuts.length ? `<div class="rs-sub">Where to cut back</div>
       ${cuts.map(r=>{
         const max = Math.max(0, Math.floor((r.rem-r.cut)/left));
-        return line(`${r.c.icon} ${r.c.name}<div class="rs-sm">max ${fmt(max)} / jour au lieu de ${fmt(r.rate)}</div>`,
+        return line(`${r.c.icon} ${r.c.name}<div class="rs-sm">max ${fmt(max)} / day instead of ${fmt(r.rate)}</div>`,
                     `<span style="color:var(--green)">−${fmt(r.cut)}</span>`);
       }).join("")}
-      ${oneOff.length ? `<div class="rs-sm" style="margin-top:6px">Dépenses ponctuelles non comptées : ${oneOff.map(r=>`${r.c.icon} ${r.c.name}`).join(", ")}</div>` : ""}` : ""}
+      ${oneOff.length ? `<div class="rs-sm" style="margin-top:6px">One-off expenses not counted: ${oneOff.map(r=>`${r.c.icon} ${r.c.name}`).join(", ")}</div>` : ""}` : ""}
 
-    ${extra.length ? `<div class="rs-sub">Argent que tu peux récupérer</div>
+    ${extra.length ? `<div class="rs-sub">Money you can get back</div>
       ${extra.map(([i,k,v])=>line(`${i} ${k}`, fmt(v))).join("")}` : ""}
 
-    <div class="rs-tip">💡 Reporte les achats non urgents après le ${untilLbl} et note chaque dépense pour suivre ton plafond du jour.</div>
+    <div class="rs-tip">💡 Put off non-urgent purchases until after ${untilLbl} and log every expense to stay within your daily limit.</div>
   </div>`;
 }
 
@@ -2269,21 +2277,21 @@ function openTxSheet(id){
   const rec    = t.recId  ? (S.recurrents||[]).find(x=>x.id===t.recId) : null;
   openSheet(`
     <h3>${c.icon} ${c.name}</h3>
-    <div class="small">${new Date(t.date).toLocaleString("fr-FR")}</div>
-    ${linked?`<div class="small">💳 Remboursement de la dette envers <b>${escapeHtml(linked.person||"—")}</b>. La supprimer remettra cette dette « à payer ».</div>`:""}
-    ${t.eventId?`<div class="small">Dépense liée à un événement. La supprimer remettra l'événement « à payer ».</div>`:""}
-    ${rec?`<div class="small">🔁 Enregistrée automatiquement (<b>${escapeHtml(rec.note||c.name)}</b>). La modifier ne change que ce mois-ci ; la supprimer ne la fera pas revenir.</div>`:""}
-    <label class="fld">Montant (FCFA)</label>
+    <div class="small">${new Date(t.date).toLocaleString("en-GB")}</div>
+    ${linked?`<div class="small">💳 Repayment of your debt to <b>${escapeHtml(linked.person||"—")}</b>. Deleting it will mark this debt as "to pay" again.</div>`:""}
+    ${t.eventId?`<div class="small">Expense linked to an event. Deleting it will mark the event as "to pay" again.</div>`:""}
+    ${rec?`<div class="small">🔁 Added automatically (<b>${escapeHtml(rec.note||c.name)}</b>). Editing it only changes this month; deleting it won't bring it back.</div>`:""}
+    <label class="fld">Amount (FCFA)</label>
     <input id="edAmt" inputmode="numeric" value="${fmt(t.amount)}" />
-    <label class="fld">Catégorie</label>
+    <label class="fld">Category</label>
     <select id="edCat">${S.cats.map(cc=>`<option value="${cc.id}" ${cc.id===t.catId?"selected":""}>${cc.icon} ${cc.name}</option>`).join("")}</select>
     <label class="fld">Date</label>
     <input id="edDate" type="date" value="${t.date.slice(0,10)}" />
     <label class="fld">Note</label>
     <input id="edNote" value="${escapeHtml(t.note)}" />
     <div style="height:16px;"></div>
-    <button class="btn" id="edSave">Enregistrer</button>
-    <div style="text-align:center;margin-top:12px;"><button class="danger-link" id="edDel">🗑 Supprimer cette dépense</button></div>
+    <button class="btn" id="edSave">Save</button>
+    <div style="text-align:center;margin-top:12px;"><button class="danger-link" id="edDel">🗑 Delete this expense</button></div>
   `);
   $("#edAmt").addEventListener("input",e=>{const d=e.target.value.replace(/\D/g,"");e.target.value=d?fmt(d):"";});
   $("#edSave").addEventListener("click",()=>{
@@ -2293,65 +2301,65 @@ function openTxSheet(id){
     const dv=$("#edDate").value;
     if(dv && dv!==t.date.slice(0,10)) t.date = dv+"T12:00:00.000Z"; // jour changé
     if(linked){ linked.amount=amt; linked.settledDate=t.date; } // garde la dette alignée
-    save();closeSheet();toast("Modifié ✅");renderAll();
+    save();closeSheet();toast("Updated ✅");renderAll();
   });
   $("#edDel").addEventListener("click",()=>{
     if(linked){ linked.settled=false; linked.settledDate=""; } // la dette redevient à payer
     // dépense générée par une récurrente : on mémorise le mois pour ne pas la recréer
     if(rec && t.recMonth && !rec.skips.includes(t.recMonth)) rec.skips.push(t.recMonth);
     S.tx=S.tx.filter(x=>x.id!==id);save();closeSheet();
-    toast(linked?"Remboursement annulé — dette à payer":"Supprimé");renderAll();
+    toast(linked?"Repayment undone — debt to pay":"Deleted");renderAll();
   });
 }
 
 /* ----- Revenus : ajout ponctuel + édition ----- */
 function openAddIncome(){
   openSheet(`
-    <h3>＋ Entrée d'argent</h3>
-    <div class="small">Prime, vente, cadeau, salaire exceptionnel… Ça augmente ton argent disponible.</div>
-    <label class="fld">Montant (FCFA)</label>
+    <h3>＋ Money in</h3>
+    <div class="small">Bonus, sale, gift, one-off pay… It adds to your available money.</div>
+    <label class="fld">Amount (FCFA)</label>
     <input id="inAmt" inputmode="numeric" placeholder="0" />
-    <label class="fld">Note (optionnel)</label>
-    <input id="inNote" placeholder="ex : prime, vente téléphone" />
+    <label class="fld">Note (optional)</label>
+    <input id="inNote" placeholder="e.g. bonus, sold phone" />
     <div style="height:14px;"></div>
-    <button class="btn" id="inSave">Ajouter le revenu</button>
+    <button class="btn" id="inSave">Add income</button>
   `);
   $("#inAmt").addEventListener("input",e=>{const d=e.target.value.replace(/\D/g,"");e.target.value=d?fmt(d):"";});
   setTimeout(()=>$("#inAmt").focus(),120);
   $("#inSave").addEventListener("click",()=>{
     const amt=Number($("#inAmt").value.replace(/\D/g,""));
     if(!amt){shake($("#inAmt"));return;}
-    S.income.push({id:uid(), amount:amt, note:$("#inNote").value.trim()||"Revenu", date:todayISO()});
-    save();closeSheet();toast("Revenu ajouté 💵");renderAll();
+    S.income.push({id:uid(), amount:amt, note:$("#inNote").value.trim()||"Income", date:todayISO()});
+    save();closeSheet();toast("Income added 💵");renderAll();
   });
 }
 function openIncomeSheet(id){
   const i=S.income.find(x=>x.id===id); if(!i)return;
   const linked = i.debtId ? S.debts.find(x=>x.id===i.debtId) : null;
   openSheet(`
-    <h3>${linked?"🤝 Créance reçue":(i.auto?"💼 Salaire":"💵 Revenu")}</h3>
-    <div class="small">${new Date(i.date).toLocaleDateString("fr-FR")}${i.auto?" · crédité automatiquement":""}</div>
-    ${linked?`<div class="small">Remboursement reçu de <b>${escapeHtml(linked.person||"—")}</b>. Le supprimer remettra cette créance « en attente ».</div>`:""}
-    <label class="fld">Montant (FCFA)</label>
+    <h3>${linked?"🤝 Loan repaid":(i.auto?"💼 Salary":"💵 Income")}</h3>
+    <div class="small">${new Date(i.date).toLocaleDateString("en-GB")}${i.auto?" · added automatically":""}</div>
+    ${linked?`<div class="small">Repayment received from <b>${escapeHtml(linked.person||"—")}</b>. Deleting it will mark this loan as "pending" again.</div>`:""}
+    <label class="fld">Amount (FCFA)</label>
     <input id="inEdAmt" inputmode="numeric" value="${fmt(i.amount)}" />
     <label class="fld">Note</label>
     <input id="inEdNote" value="${escapeHtml(i.note||"")}" />
     <div style="height:16px;"></div>
-    <button class="btn" id="inEdSave">Enregistrer</button>
-    <div style="text-align:center;margin-top:12px;"><button class="danger-link" id="inEdDel">🗑 Supprimer ce revenu</button></div>
+    <button class="btn" id="inEdSave">Save</button>
+    <div style="text-align:center;margin-top:12px;"><button class="danger-link" id="inEdDel">🗑 Delete this income</button></div>
   `);
   $("#inEdAmt").addEventListener("input",e=>{const d=e.target.value.replace(/\D/g,"");e.target.value=d?fmt(d):"";});
   $("#inEdSave").addEventListener("click",()=>{
     const amt=Number($("#inEdAmt").value.replace(/\D/g,""));
     if(!amt){shake($("#inEdAmt"));return;}
-    i.amount=amt; i.note=$("#inEdNote").value.trim()||"Revenu";
+    i.amount=amt; i.note=$("#inEdNote").value.trim()||"Income";
     if(linked) linked.amount=amt; // garde la créance alignée
-    save();closeSheet();toast("Modifié ✅");renderAll();
+    save();closeSheet();toast("Updated ✅");renderAll();
   });
   $("#inEdDel").addEventListener("click",()=>{
     if(linked){ linked.settled=false; linked.settledDate=""; } // la créance redevient en attente
     S.income=S.income.filter(x=>x.id!==id);save();closeSheet();
-    toast(linked?"Encaissement annulé — créance en attente":"Supprimé");renderAll();
+    toast(linked?"Repayment undone — loan pending":"Deleted");renderAll();
   });
 }
 
@@ -2364,24 +2372,24 @@ function openAdjustSolde(){
   const cur = soldeGlobal();
   const adj = S.soldeAdjust || 0;
   openSheet(`
-    <h3>✏️ Modifier l'argent global</h3>
-    <div class="small">Indique l'argent que tu as <b>vraiment</b> (poche + mobile money + banque). Seule cette ligne change : ton historique, tes dépenses du mois et tes statistiques ne bougent pas.</div>
-    <label class="fld">Argent réel disponible (FCFA)</label>
+    <h3>✏️ Edit total money</h3>
+    <div class="small">Enter the money you <b>actually</b> have (cash + mobile money + bank). Only this line changes: your history, this month's expenses and your statistics stay the same.</div>
+    <label class="fld">Actual money available (FCFA)</label>
     <input id="adjAmt" inputmode="numeric" value="${cur>0?fmt(cur):""}" placeholder="0" />
     <div class="small" id="adjDiff" style="margin-top:8px;">&nbsp;</div>
     <div style="height:14px;"></div>
-    <button class="btn" id="adjSave">Enregistrer</button>
+    <button class="btn" id="adjSave">Save</button>
     ${adj ? `<div style="text-align:center;margin-top:12px;">
-      <div class="small">Correction actuellement appliquée : <b>${adj>0?"+":"−"}${fmtF(Math.abs(adj))}</b></div>
-      <button class="linkbtn" id="adjReset">Revenir au montant calculé par l'app</button>
+      <div class="small">Adjustment currently applied: <b>${adj>0?"+":"−"}${fmtF(Math.abs(adj))}</b></div>
+      <button class="linkbtn" id="adjReset">Go back to the amount calculated by the app</button>
     </div>` : ""}
   `);
   const typed  = ()=> Number(($("#adjAmt").value||"").replace(/\D/g,""));
   const diffNow= ()=> typed() - cur;
   const refresh = ()=>{
     const d = diffNow(), el = $("#adjDiff");
-    if(!d){ el.innerHTML = "Identique au montant actuel — rien ne changera."; el.style.color=""; return; }
-    el.innerHTML = `Ton argent global passera de <b>${fmtF(cur)}</b> à <b>${fmtF(typed())}</b> (${d>0?"+":"−"}${fmt(Math.abs(d))}).`;
+    if(!d){ el.innerHTML = "Same as the current amount — nothing will change."; el.style.color=""; return; }
+    el.innerHTML = `Your total money will go from <b>${fmtF(cur)}</b> to <b>${fmtF(typed())}</b> (${d>0?"+":"−"}${fmt(Math.abs(d))}).`;
     el.style.color = d>0 ? "var(--green)" : "var(--red)";
   };
   $("#adjAmt").addEventListener("input",e=>{
@@ -2392,16 +2400,16 @@ function openAdjustSolde(){
   setTimeout(()=>{ $("#adjAmt").focus(); $("#adjAmt").select(); },120);
   $("#adjSave").addEventListener("click",()=>{
     const d = diffNow();
-    if(!d){ closeSheet(); toast("Aucun changement"); return; }
+    if(!d){ closeSheet(); toast("No changes"); return; }
     S.soldeAdjust = adj + d;         // on décale le solde, sans toucher aux mouvements
     save();closeSheet();
-    toast("Argent global mis à jour ✅");
+    toast("Total money updated ✅");
     renderAll();
   });
   const rst = $("#adjReset");
   if(rst) rst.addEventListener("click",()=>{
     S.soldeAdjust = 0;
-    save();closeSheet();toast("Correction annulée");renderAll();
+    save();closeSheet();toast("Adjustment removed");renderAll();
   });
 }
 $("#editSolde").addEventListener("click", openAdjustSolde);
@@ -2419,41 +2427,41 @@ function downloadFile(name, content, type){
 }
 function exportJSON(){
   const {pin, ...data} = S;   // le code de sécurité ne sort pas de l'app
-  downloadFile(`mon-budget-sauvegarde-${todayDate()}.json`, JSON.stringify(data, null, 2), "application/json");
+  downloadFile(`my-budget-backup-${todayDate()}.json`, JSON.stringify(data, null, 2), "application/json");
 }
 function exportCSV(){
   const cell = v => {
     const s = String(v ?? "");
     return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s;
   };
-  const day = iso => new Date(iso).toLocaleDateString("fr-FR");
+  const day = iso => new Date(iso).toLocaleDateString("en-GB");
   const rows = [];
-  S.income.forEach(i=>rows.push({date:i.date, type:"Revenu", cat:i.auto?"Salaire":"Revenu", amount:i.amount, note:i.note||""}));
-  S.tx.forEach(t=>rows.push({date:t.date, type:"Dépense", cat:catById(t.catId).name, amount:-t.amount, note:t.note||""}));
+  S.income.forEach(i=>rows.push({date:i.date, type:"Income", cat:i.auto?"Salary":"Income", amount:i.amount, note:i.note||""}));
+  S.tx.forEach(t=>rows.push({date:t.date, type:"Expense", cat:catById(t.catId).name, amount:-t.amount, note:t.note||""}));
   S.savings.forEach(s=>{
     const g = s.goalId ? S.goals.find(x=>x.id===s.goalId) : null;
-    rows.push({date:s.date, type:"Épargne", cat:s.goalId ? "Objectif : "+(g ? g.name : (s.goalName||"supprimé")) : "Réserve de sécurité", amount:-s.amount, note:""});
+    rows.push({date:s.date, type:"Savings", cat:s.goalId ? "Goal: "+(g ? g.name : (s.goalName||"deleted")) : "Safety reserve", amount:-s.amount, note:""});
   });
   rows.sort((a,b)=>b.date.localeCompare(a.date));
-  const lines = [["Date","Type","Catégorie","Montant (FCFA)","Note"].join(";")]
+  const lines = [["Date","Type","Category","Amount (FCFA)","Note"].join(";")]
     .concat(rows.map(r=>[day(r.date), r.type, r.cat, r.amount, r.note].map(cell).join(";")));
   // BOM UTF-8 : Excel affiche correctement les accents
-  downloadFile(`mon-budget-mouvements-${todayDate()}.csv`, "﻿"+lines.join("\r\n"), "text/csv;charset=utf-8");
+  downloadFile(`my-budget-transactions-${todayDate()}.csv`, "﻿"+lines.join("\r\n"), "text/csv;charset=utf-8");
 }
 $("#exportBtn").addEventListener("click",()=>{
   const nMv = S.income.length + S.tx.length + S.savings.length;
   openSheet(`
-    <h3>💾 Récupérer mes données</h3>
-    <div class="small">Télécharge une copie de tout ce que contient l'app : ${nMv} mouvement${nMv>1?"s":""}, ${S.debts.length} dette${S.debts.length>1?"s":""}/créance${S.debts.length>1?"s":""}, ${S.goals.length} objectif${S.goals.length>1?"s":""}, ${(S.events||[]).length} événement${(S.events||[]).length>1?"s":""}, catégories et réglages.</div>
+    <h3>💾 Get my data</h3>
+    <div class="small">Download a copy of everything in the app: ${nMv} transaction${nMv>1?"s":""}, ${S.debts.length} debt${S.debts.length>1?"s":""}/loan${S.debts.length>1?"s":""}, ${S.goals.length} goal${S.goals.length>1?"s":""}, ${(S.events||[]).length} event${(S.events||[]).length>1?"s":""}, categories and settings.</div>
     <div style="height:14px;"></div>
-    <button class="btn" id="expJson">Sauvegarde complète (.json)</button>
-    <div class="small" style="margin-top:6px;">Toutes les données de l'app, à garder en lieu sûr. Ton code de sécurité n'y figure pas.</div>
+    <button class="btn" id="expJson">Full backup (.json)</button>
+    <div class="small" style="margin-top:6px;">All the app's data, to keep somewhere safe. Your PIN code isn't included.</div>
     <div style="height:16px;"></div>
-    <button class="btn ghost" id="expCsv">Tous les mouvements (.csv / Excel)</button>
-    <div class="small" style="margin-top:6px;">Revenus, dépenses et épargne de tous les mois, à ouvrir dans Excel ou Google Sheets.</div>
+    <button class="btn ghost" id="expCsv">All transactions (.csv / Excel)</button>
+    <div class="small" style="margin-top:6px;">Income, expenses and savings for every month, to open in Excel or Google Sheets.</div>
   `);
-  $("#expJson").addEventListener("click",()=>{ exportJSON(); toast("Sauvegarde téléchargée ✅"); });
-  $("#expCsv").addEventListener("click",()=>{ exportCSV(); toast("Fichier CSV téléchargé ✅"); });
+  $("#expJson").addEventListener("click",()=>{ exportJSON(); toast("Backup downloaded ✅"); });
+  $("#expCsv").addEventListener("click",()=>{ exportCSV(); toast("CSV file downloaded ✅"); });
 });
 
 /* ----- Salaire mensuel : espace dédié ----- */
@@ -2468,32 +2476,32 @@ function applySalaire(newSal){
 }
 $("#editSalaire").addEventListener("click",()=>{
   openSheet(`
-    <h3>💼 Définir le salaire mensuel</h3>
-    <div class="small">Ce montant est crédité automatiquement chaque mois sur ton argent disponible. Modifie-le dès que ton salaire change.</div>
-    <label class="fld">Montant (FCFA)</label>
+    <h3>💼 Set monthly salary</h3>
+    <div class="small">This amount is added to your available money automatically every month. Update it whenever your salary changes.</div>
+    <label class="fld">Amount (FCFA)</label>
     <input id="salAmt" inputmode="numeric" value="${S.salaireMensuel?fmt(S.salaireMensuel):''}" placeholder="0" />
     <div style="height:14px;"></div>
-    <button class="btn" id="salSave">Enregistrer</button>
+    <button class="btn" id="salSave">Save</button>
   `);
   $("#salAmt").addEventListener("input",e=>{const d=e.target.value.replace(/\D/g,"");e.target.value=d?fmt(d):"";});
   setTimeout(()=>$("#salAmt").focus(),120);
   $("#salSave").addEventListener("click",()=>{
     applySalaire(Number($("#salAmt").value.replace(/\D/g,""))||0);
-    save();closeSheet();toast("Salaire enregistré 💼");renderAll();
+    save();closeSheet();toast("Salary saved 💼");renderAll();
   });
 });
 
 /* ----- Limites par catégorie : l'utilisateur définit chaque plafond ----- */
 $("#editLimits").addEventListener("click",()=>{
   openSheet(`
-    <h3>Limites par dépense</h3>
-    <div class="small">Fixe un plafond mensuel par catégorie. Laisse vide / 0 pour « sans limite ». La barre passe à l'orange à 80% puis au rouge au dépassement.</div>
+    <h3>Spending limits</h3>
+    <div class="small">Set a monthly limit per category. Leave empty / 0 for "no limit". The bar turns orange at 80%, then red once you go over.</div>
     ${S.cats.map(c=>`
       <label class="fld">${c.icon} ${c.name} (FCFA)</label>
-      <input class="limInput" data-cat="${c.id}" inputmode="numeric" value="${c.limit?fmt(c.limit):''}" placeholder="0 = sans limite" />
+      <input class="limInput" data-cat="${c.id}" inputmode="numeric" value="${c.limit?fmt(c.limit):''}" placeholder="0 = no limit" />
     `).join("")}
     <div style="height:14px;"></div>
-    <button class="btn" id="limSave">Enregistrer les limites</button>
+    <button class="btn" id="limSave">Save limits</button>
   `);
   $$(".limInput").forEach(inp=>inp.addEventListener("input",e=>{const d=e.target.value.replace(/\D/g,"");e.target.value=d?fmt(d):"";}));
   $("#limSave").addEventListener("click",()=>{
@@ -2501,31 +2509,31 @@ $("#editLimits").addEventListener("click",()=>{
       const c=S.cats.find(x=>x.id===inp.dataset.cat);
       if(c) c.limit = Number(inp.value.replace(/\D/g,"")) || 0;
     });
-    save();closeSheet();toast("Limites enregistrées ✅");renderAll();
+    save();closeSheet();toast("Limits saved ✅");renderAll();
   });
 });
 
 /* ----- Règle 50/30/20 (pourcentages seuls) ----- */
 $("#editBudget").addEventListener("click",()=>{
   openSheet(`
-    <h3>Règle 50/30/20</h3>
-    <div class="small">Comment répartir ton revenu mensuel entre besoins, loisirs et épargne.</div>
-    <label class="fld">Besoins (%)</label>
+    <h3>50/30/20 rule</h3>
+    <div class="small">How to split your monthly income between needs, wants and savings.</div>
+    <label class="fld">Needs (%)</label>
     <input id="bBes" inputmode="numeric" value="${S.rule.besoins}" />
-    <label class="fld">Loisirs (%)</label>
+    <label class="fld">Wants (%)</label>
     <input id="bLoi" inputmode="numeric" value="${S.rule.loisirs}" />
-    <label class="fld">Épargne (%)</label>
+    <label class="fld">Savings (%)</label>
     <input id="bEpa" inputmode="numeric" value="${S.rule.epargne}" />
     <div class="small" id="bSum" style="margin-top:8px;"></div>
     <div style="height:14px;"></div>
-    <button class="btn" id="bSave">Enregistrer</button>
+    <button class="btn" id="bSave">Save</button>
   `);
   const sum=()=>{const t=(+$("#bBes").value||0)+(+$("#bLoi").value||0)+(+$("#bEpa").value||0);
-    $("#bSum").textContent=`Total : ${t}%`+(t!==100?" — devrait faire 100%":" ✅"); $("#bSum").style.color=t!==100?"#ef4444":"#0e9f6e";};
+    $("#bSum").textContent=`Total: ${t}%`+(t!==100?" — should be 100%":" ✅"); $("#bSum").style.color=t!==100?"#ef4444":"#0e9f6e";};
   ["bBes","bLoi","bEpa"].forEach(id=>$("#"+id).addEventListener("input",sum)); sum();
   $("#bSave").addEventListener("click",()=>{
     S.rule={besoins:+$("#bBes").value||0,loisirs:+$("#bLoi").value||0,epargne:+$("#bEpa").value||0};
-    save();closeSheet();toast("Règle mise à jour");renderAll();
+    save();closeSheet();toast("Rule updated");renderAll();
   });
 });
 
@@ -2533,13 +2541,13 @@ function openAddToGoal(id){
   const g=S.goals.find(x=>x.id===id);if(!g)return;
   const dispo = soldeGlobal();
   openSheet(`
-    <h3>Mettre de côté pour « ${g.name} »</h3>
-    <div class="small">Déjà épargné : ${fmtF(g.saved)} / ${fmtF(g.target)}</div>
-    <div class="small">Argent disponible : <b>${fmtF(dispo)}</b> — l'épargne sera déduite de ton solde global.</div>
-    <label class="fld">Montant à mettre de côté (FCFA)</label>
+    <h3>Set aside for "${g.name}"</h3>
+    <div class="small">Already saved: ${fmtF(g.saved)} / ${fmtF(g.target)}</div>
+    <div class="small">Available money: <b>${fmtF(dispo)}</b> — savings will be taken from your total balance.</div>
+    <label class="fld">Amount to set aside (FCFA)</label>
     <input id="gAdd" inputmode="numeric" placeholder="0" />
     <div style="height:14px;"></div>
-    <button class="btn" id="gAddSave">Mettre de côté</button>
+    <button class="btn" id="gAddSave">Set aside</button>
   `);
   $("#gAdd").addEventListener("input",e=>{const d=e.target.value.replace(/\D/g,"");e.target.value=d?fmt(d):"";});
   setTimeout(()=>$("#gAdd").focus(),120);
@@ -2550,7 +2558,7 @@ function openAddToGoal(id){
     g.saved += v;
     S.savings.push({id:uid(), goalId:g.id, goalName:g.name, amount:v, date:todayISO()});
     save();closeSheet();
-    toast(v>dispo ? "Épargné — solde global négatif ⚠️" : "Épargne ajoutée 🎉");
+    toast(v>dispo ? "Saved — total balance is negative ⚠️" : "Savings added 🎉");
     renderAll();
     // objectif tout juste atteint : demander si l'achat va dans les dépenses
     if(!wasReached && g.target>0 && g.saved>=g.target) setTimeout(()=>confirmDeleteGoal(g,true),350);
@@ -2560,28 +2568,28 @@ function openEditGoal(id){
   const g = id ? S.goals.find(x=>x.id===id) : {name:"",target:0,saved:0,due:""};
   const isNew = !id;
   openSheet(`
-    <h3>${isNew?"Nouvel objectif d'achat":"Modifier l'objectif"}</h3>
-    <label class="fld">Nom</label>
-    <input id="gName" value="${escapeHtml(g.name)}" placeholder="ex : Achat moto" />
-    <label class="fld">Montant cible (FCFA)</label>
+    <h3>${isNew?"New savings goal":"Edit goal"}</h3>
+    <label class="fld">Name</label>
+    <input id="gName" value="${escapeHtml(g.name)}" placeholder="e.g. Buy a motorbike" />
+    <label class="fld">Target amount (FCFA)</label>
     <input id="gTarget" inputmode="numeric" value="${g.target?fmt(g.target):""}" placeholder="0" />
-    <label class="fld">Déjà épargné (FCFA)</label>
+    <label class="fld">Already saved (FCFA)</label>
     <input id="gSaved" inputmode="numeric" value="${g.saved?fmt(g.saved):""}" placeholder="0" />
-    <label class="fld">Date cible (optionnel)</label>
+    <label class="fld">Target date (optional)</label>
     <input id="gDue" type="month" value="${g.due||""}" />
     <div style="height:14px;"></div>
-    <button class="btn" id="gSave">Enregistrer</button>
-    ${!isNew?`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="gDel">🗑 Supprimer l'objectif</button></div>`:""}
+    <button class="btn" id="gSave">Save</button>
+    ${!isNew?`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="gDel">🗑 Delete goal</button></div>`:""}
   `);
   ["gTarget","gSaved"].forEach(i=>$("#"+i).addEventListener("input",e=>{const d=e.target.value.replace(/\D/g,"");e.target.value=d?fmt(d):"";}));
   $("#gSave").addEventListener("click",()=>{
-    const name=$("#gName").value.trim()||"Objectif";
+    const name=$("#gName").value.trim()||"Goal";
     const target=Number($("#gTarget").value.replace(/\D/g,""))||0;
     const saved=Number($("#gSaved").value.replace(/\D/g,""))||0;
     const due=$("#gDue").value||"";
     if(isNew){ S.goals.push({id:uid(),name,target,saved,due}); }
     else { g.name=name;g.target=target;g.saved=saved;g.due=due; }
-    save();closeSheet();toast("Objectif enregistré");renderAll();
+    save();closeSheet();toast("Goal saved");renderAll();
   });
   if(!isNew) $("#gDel").addEventListener("click",()=>confirmDeleteGoal(g));
 }
@@ -2598,40 +2606,40 @@ function confirmDeleteGoal(g, justReached){
     S.goals = S.goals.filter(x=>x.id!==g.id);
   };
   if(!(g.saved>0)){
-    removeGoal(); save();closeSheet();toast("Objectif supprimé");renderAll();
+    removeGoal(); save();closeSheet();toast("Goal deleted");renderAll();
     return;
   }
   const reached = g.target>0 && g.saved>=g.target;
   const defCat = S.cats.some(c=>c.id==="loisirs") ? "loisirs" : S.cats[0].id;
-  const expBlock = `<button class="btn${reached?"":" ghost"}" id="gdExp">🧾 Achat fait — ajouter aux dépenses</button>
-    <div class="small" style="margin-top:6px;">Une dépense de ${fmtF(g.saved)} apparaît dans l'historique et les stats. Ton argent global ne bouge pas.</div>
-    <label class="fld">Catégorie de la dépense</label>
+  const expBlock = `<button class="btn${reached?"":" ghost"}" id="gdExp">🧾 Bought it — add to expenses</button>
+    <div class="small" style="margin-top:6px;">An expense of ${fmtF(g.saved)} shows up in your history and stats. Your total money doesn't change.</div>
+    <label class="fld">Expense category</label>
     <select id="gdCat">${S.cats.map(c=>`<option value="${c.id}" ${c.id===defCat?"selected":""}>${c.icon} ${c.name}</option>`).join("")}</select>`;
-  const useBtn  = `<button class="btn ghost" id="gdUsed">Achat fait — ne pas l'ajouter aux dépenses</button>
-    <div class="small" style="margin-top:6px;">L'argent est considéré comme dépensé, sans rien dans l'historique ni les stats. Ton argent global ne bouge pas.</div>`;
-  const backBtn = `<button class="btn${reached?" ghost":""}" id="gdBack">Remettre l'argent dans le disponible</button>
-    <div class="small" style="margin-top:6px;">Objectif abandonné : ton argent global augmentera de ${fmtF(g.saved)}.</div>`;
+  const useBtn  = `<button class="btn ghost" id="gdUsed">Bought it — don't add to expenses</button>
+    <div class="small" style="margin-top:6px;">The money counts as spent, with nothing in your history or stats. Your total money doesn't change.</div>`;
+  const backBtn = `<button class="btn${reached?" ghost":""}" id="gdBack">Put the money back into available</button>
+    <div class="small" style="margin-top:6px;">Goal dropped: your total money will go up by ${fmtF(g.saved)}.</div>`;
   const gap = `<div style="height:16px;"></div>`;
   const body = justReached ? expBlock+gap+useBtn
              : reached ? expBlock+gap+useBtn+gap+backBtn : backBtn+gap+expBlock+gap+useBtn;
   openSheet(`
-    <h3>${justReached?`🎉 Objectif « ${escapeHtml(g.name)} » atteint !`:`🗑 Supprimer « ${escapeHtml(g.name)} »`}</h3>
-    <div class="small">${!justReached&&reached?"🎉 Objectif atteint : ":""}${fmtF(g.saved)} épargnés sur ${fmtF(g.target)}. ${justReached?"Tu as fait l'achat ? Choisis si tu veux l'ajouter à tes dépenses.":"Que devient cet argent ?"}</div>
+    <h3>${justReached?`🎉 Goal "${escapeHtml(g.name)}" reached!`:`🗑 Delete "${escapeHtml(g.name)}"`}</h3>
+    <div class="small">${!justReached&&reached?"🎉 Goal reached: ":""}${fmtF(g.saved)} saved out of ${fmtF(g.target)}. ${justReached?"Did you buy it? Choose whether to add it to your expenses.":"What happens to this money?"}</div>
     <div style="height:14px;"></div>
     ${body}
     <div style="height:14px;"></div>
-    <div style="text-align:center;"><button class="linkbtn" id="gdCancel">${justReached?"Plus tard — garder l'objectif":"Annuler"}</button></div>
+    <div style="text-align:center;"><button class="linkbtn" id="gdCancel">${justReached?"Later — keep the goal":"Cancel"}</button></div>
   `);
   $("#gdExp").addEventListener("click",()=>{
     S.tx.push({id:uid(), amount:g.saved, catId:$("#gdCat").value, note:g.name, date:todayISO()});
-    removeGoal(); save();closeSheet();toast("Objectif terminé — dépense enregistrée");renderAll();
+    removeGoal(); save();closeSheet();toast("Goal complete — expense saved");renderAll();
   });
   $("#gdUsed").addEventListener("click",()=>{
     S.spentSavings = (S.spentSavings||0) + g.saved;
-    removeGoal(); save();closeSheet();toast("Objectif supprimé — argent utilisé");renderAll();
+    removeGoal(); save();closeSheet();toast("Goal deleted — money used");renderAll();
   });
   if(!justReached) $("#gdBack").addEventListener("click",()=>{
-    removeGoal(); save();closeSheet();toast("Objectif supprimé — argent remis dans le disponible");renderAll();
+    removeGoal(); save();closeSheet();toast("Goal deleted — money back in available");renderAll();
   });
   $("#gdCancel").addEventListener("click",closeSheet);
 }
@@ -2687,8 +2695,8 @@ function renderDots(err){
   $("#lockDots").innerHTML = h;
 }
 function updateLockUI(){
-  const t = {enter:"Entrez votre code", create:"Créez un code", confirm:"Confirmez le code"};
-  const s = {enter:"Code à 4 chiffres", create:"Choisissez 4 chiffres", confirm:"Retapez le même code"};
+  const t = {enter:"Enter your PIN", create:"Create a PIN", confirm:"Confirm your PIN"};
+  const s = {enter:"4-digit PIN", create:"Choose 4 digits", confirm:"Type the same PIN again"};
   $("#lockTitle").textContent = t[lockMode];
   $("#lockSub").textContent   = s[lockMode] || "";
   $("#lockSkip").style.display = (lockMode==="create") ? "block" : "none";
@@ -2715,16 +2723,16 @@ function wrongPin(msg){
 function submitPin(){
   if(lockMode==="enter"){
     if(pinBuffer === S.pin) unlockApp();
-    else wrongPin("Code incorrect");
+    else wrongPin("Wrong PIN");
   } else if(lockMode==="create"){
     firstPin = pinBuffer; pinBuffer = ""; lockMode = "confirm"; updateLockUI();
   } else { // confirm
     if(pinBuffer === firstPin){
       S.pin = firstPin; save();
-      unlockApp(); toast("Code enregistré 🔒");
+      unlockApp(); toast("PIN saved 🔒");
     } else {
       firstPin = ""; lockMode = "create";
-      wrongPin("Les codes ne correspondent pas");
+      wrongPin("The PINs don't match");
       setTimeout(updateLockUI, 560);
     }
   }
@@ -2739,14 +2747,14 @@ $("#lockSkip").addEventListener("click",()=>{ $("#lock").style.display="none"; r
 $("#lockBtn").addEventListener("click",()=>{
   const has = !!(S.pin && S.pin.length);
   openSheet(`
-    <h3>🔒 Code de sécurité</h3>
-    <div class="small">${has?"Un code est demandé à chaque ouverture de l'app.":"Aucun code actif. Active un code à 4 chiffres pour protéger l'accès à tes chiffres."}</div>
+    <h3>🔒 PIN code</h3>
+    <div class="small">${has?"A PIN is asked for every time you open the app.":"No PIN set. Turn on a 4-digit PIN to protect access to your numbers."}</div>
     <div style="height:14px;"></div>
-    <button class="btn" id="secChange">${has?"Modifier le code":"Activer un code"}</button>
-    ${has?`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="secOff">Désactiver le code</button></div>`:""}
+    <button class="btn" id="secChange">${has?"Change PIN":"Turn on PIN"}</button>
+    ${has?`<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="secOff">Turn off PIN</button></div>`:""}
   `);
   $("#secChange").addEventListener("click",()=>{ closeSheet(); showLock("create"); });
-  if(has) $("#secOff").addEventListener("click",()=>{ S.pin=""; save(); closeSheet(); toast("Code désactivé"); });
+  if(has) $("#secOff").addEventListener("click",()=>{ S.pin=""; save(); closeSheet(); toast("PIN turned off"); });
 });
 
 // Démarrage : on charge les données depuis le serveur AVANT d'afficher

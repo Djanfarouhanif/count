@@ -1371,21 +1371,21 @@ function drawMeasureChart(hi){
   const pi = s.proj.findIndex(v=>v!==null);
   if(pi>=0){
     let last = pi; s.proj.forEach((v,i)=>{ if(v!==null) last = i; });
-    ctx.setLineDash([6,5]); ctx.strokeStyle="#0e9f6e"; ctx.globalAlpha=.55; ctx.lineWidth=2;
+    ctx.setLineDash([6,5]); ctx.strokeStyle="#141414"; ctx.globalAlpha=.55; ctx.lineWidth=2;
     ctx.beginPath(); ctx.moveTo(x(pi),y(s.proj[pi])); ctx.lineTo(x(last),y(s.proj[last])); ctx.stroke();
     ctx.setLineDash([]); ctx.globalAlpha=1;
   }
   // réalisé
   const lastI = s.ti>=0 ? s.ti : nd-1;
   const grad = ctx.createLinearGradient(0,padT,0,padT+h);
-  grad.addColorStop(0,"#0e9f6e33"); grad.addColorStop(1,"#0e9f6e00");
+  grad.addColorStop(0,"#14141422"); grad.addColorStop(1,"#14141400");
   ctx.beginPath(); ctx.moveTo(x(0), y(s.cum[0]));
   for(let i=1;i<=lastI;i++) ctx.lineTo(x(i), y(s.cum[i]));
   ctx.lineTo(x(lastI), padT+h); ctx.lineTo(x(0), padT+h); ctx.closePath(); ctx.fillStyle=grad; ctx.fill();
   ctx.beginPath(); ctx.moveTo(x(0), y(s.cum[0]));
   for(let i=1;i<=lastI;i++) ctx.lineTo(x(i), y(s.cum[i]));
-  ctx.strokeStyle="#0e9f6e"; ctx.lineWidth=2; ctx.lineJoin="round"; ctx.lineCap="round"; ctx.stroke();
-  const dot = (i,v)=>{ ctx.beginPath(); ctx.arc(x(i),y(v),4.5,0,Math.PI*2); ctx.fillStyle="#0e9f6e"; ctx.fill(); ctx.strokeStyle="#fff"; ctx.lineWidth=2; ctx.stroke(); };
+  ctx.strokeStyle="#141414"; ctx.lineWidth=2; ctx.lineJoin="round"; ctx.lineCap="round"; ctx.stroke();
+  const dot = (i,v)=>{ ctx.beginPath(); ctx.arc(x(i),y(v),4.5,0,Math.PI*2); ctx.fillStyle="#141414"; ctx.fill(); ctx.strokeStyle="#fff"; ctx.lineWidth=2; ctx.stroke(); };
   const hv = hi===undefined ? null : (s.cum[hi]!==null ? s.cum[hi] : s.proj[hi]);
   if(hv!==null && hv!==undefined){
     ctx.strokeStyle="#cfd8e0"; ctx.lineWidth=1;

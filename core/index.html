@@ -3,11 +3,14 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<meta name="theme-color" content="#0e9f6e" />
+<meta name="theme-color" content="#f2f2f2" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <title>Mon Budget — FCFA</title>
 <link rel="manifest" href="/manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -340,11 +343,13 @@
 
   <!-- ================= TABBAR ================= -->
   <nav class="tabbar">
-    <button data-tab="home" class="on"><span class="ti">🏠</span><span>Accueil</span></button>
-    <button data-tab="budget"><span class="ti">📊</span><span>Budget</span></button>
-    <button data-tab="add" class="add"><span class="plus">+</span><span class="tlabel">Ajouter</span></button>
-    <button data-tab="events"><span class="ti">👤</span><span>Perso</span></button>
-    <button data-tab="history"><span class="ti">📜</span><span>Historique</span></button>
+    <div class="tabpill">
+      <button data-tab="home" class="on"><span class="ti">🏠</span><span>Accueil</span></button>
+      <button data-tab="budget"><span class="ti">📊</span><span>Budget</span></button>
+      <button data-tab="events"><span class="ti">👤</span><span>Perso</span></button>
+      <button data-tab="history"><span class="ti">📜</span><span>Historique</span></button>
+    </div>
+    <button data-tab="add" class="add" aria-label="Ajouter"><span class="plus">+</span><span class="tlabel">Ajouter</span></button>
   </nav>
 </div>
 

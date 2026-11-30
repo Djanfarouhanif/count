@@ -4,8 +4,8 @@
   "description": "Gestion de finances personnelles en FCFA",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0e9f6e",
-  "theme_color": "#0e9f6e",
+  "background_color": "#f2f2f2",
+  "theme_color": "#f2f2f2",
   "lang": "fr",
   "orientation": "portrait"
 }

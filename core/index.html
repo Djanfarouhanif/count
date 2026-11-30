@@ -17,7 +17,7 @@
 <!-- ÉCRAN DE VERROUILLAGE (code à 4 chiffres) -->
 <div id="lock" class="lock" style="display:flex;">
   <div class="lock-inner">
-    <div class="lock-emoji">🔒</div>
+    <div class="lock-emoji"><i class="ic" data-ic="lock"></i></div>
     <div class="lock-title" id="lockTitle">My Budget</div>
     <div class="lock-sub" id="lockSub">Loading…</div>
     <div class="dots" id="lockDots"></div>
@@ -34,17 +34,17 @@
       <div><h1 id="greet">My Budget</h1><div class="sub" id="monthLabel"></div></div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
         <div style="display:flex;gap:8px;align-items:center;">
-          <button id="statsBtn" class="iconbtn" aria-label="Statistics" title="Statistics">📈</button>
-          <button id="editSolde" class="iconbtn" aria-label="Adjust total money" title="Adjust total money">✏️</button>
-          <button id="exportBtn" class="iconbtn" aria-label="Export my data" title="Export my data">💾</button>
-          <button id="lockBtn" class="iconbtn" aria-label="PIN code">🔒</button>
+          <button id="statsBtn" class="iconbtn" aria-label="Statistics" title="Statistics"><i class="ic" data-ic="chart"></i></button>
+          <button id="editSolde" class="iconbtn" aria-label="Adjust total money" title="Adjust total money"><i class="ic" data-ic="edit"></i></button>
+          <button id="exportBtn" class="iconbtn" aria-label="Export my data" title="Export my data"><i class="ic" data-ic="download"></i></button>
+          <button id="lockBtn" class="iconbtn" aria-label="PIN code"><i class="ic" data-ic="lock"></i></button>
         </div>
         <span id="syncDot" class="syncdot"></span>
       </div>
     </header>
     <div style="padding:0 16px;">
       <div class="hero">
-        <div class="label">💰 Available money (total)</div>
+        <div class="label"><i class="ic" data-ic="wallet"></i> Available money (total)</div>
         <div class="big num" id="soldeGlobal">0 FCFA</div>
         <div class="row">
           <div class="pill"><div class="k">In this month</div><div class="v num" id="heroIncome">0</div></div>
@@ -68,7 +68,7 @@
       </div>
 
       <div class="card" id="debtsCard" style="cursor:pointer">
-        <div class="section-title">🤝 Debts &amp; Loans <span class="link">Manage ›</span></div>
+        <div class="section-title"><span class="st"><i class="ic" data-ic="swap"></i> Debts &amp; Loans</span> <span class="link">Manage ›</span></div>
         <div class="mrow"><span class="ml">To pay (I owe)</span><span class="mv num neg" id="dettesDue">0</span></div>
         <div class="mrow"><span class="ml">To receive (owed to me)</span><span class="mv num" id="creancesDue">0</span></div>
       </div>
@@ -82,7 +82,7 @@
 
   <!-- ================= AJOUTER ================= -->
   <section class="screen" id="screen-add">
-    <header class="top"><h1>New expense</h1><div class="sub">Logged in 3 seconds ⚡</div></header>
+    <header class="top"><h1>New expense</h1><div class="sub">Logged in 3 seconds</div></header>
     <div style="padding:0 16px;">
       <div class="card">
         <div class="amount-box">
@@ -107,19 +107,19 @@
     <header class="top"><h1>Budget &amp; Savings</h1><div class="sub" id="budgetSub">How your income is split</div></header>
     <div style="padding:0 16px;">
       <div class="seg" id="budgetSeg">
-        <button data-v="budget" class="on">📊 Budget</button>
-        <button data-v="saving">🎯 Savings</button>
+        <button data-v="budget" class="on"><i class="ic" data-ic="pie"></i> Budget</button>
+        <button data-v="saving"><i class="ic" data-ic="target"></i> Savings</button>
       </div>
       <div id="panel-budget">
       <div class="card">
-        <div class="section-title">💼 Monthly salary</div>
+        <div class="section-title"><span class="st"><i class="ic" data-ic="briefcase"></i> Monthly salary</span></div>
         <div class="num" id="salaireBig" style="font-size:30px;font-weight:800;letter-spacing:-1px;">0 FCFA</div>
         <div class="small" id="salaireInfo" style="margin-top:4px;">Added automatically to your total money every month.</div>
         <div style="height:12px;"></div>
         <button class="btn" id="editSalaire">Set / edit salary</button>
       </div>
       <div class="card">
-        <div class="section-title">🔁 Recurring expenses <span class="link" id="addRecurrent">＋ Add</span></div>
+        <div class="section-title"><span class="st"><i class="ic" data-ic="repeat"></i> Recurring expenses</span> <span class="link" id="addRecurrent">＋ Add</span></div>
         <div class="small" style="margin:-2px 0 12px;">Rent, internet, subscriptions… enter them once and the app logs them every month on its own.</div>
         <div id="recurrentsList"></div>
       </div>
@@ -135,7 +135,7 @@
 
       <div id="panel-saving" style="display:none;">
       <div class="card">
-        <div class="section-title">🛡️ Safety reserve</div>
+        <div class="section-title"><span class="st"><i class="ic" data-ic="shield"></i> Safety reserve</span></div>
         <div class="num" id="reserveBig" style="font-size:30px;font-weight:800;letter-spacing:-1px;">0 FCFA</div>
         <div class="small" id="reserveInfo">Money kept safe, taken out of your available money.</div>
         <div style="display:flex;gap:8px;margin-top:12px;">
@@ -144,7 +144,7 @@
         </div>
       </div>
 
-      <div class="section-title" style="margin-top:8px;">🎯 Savings goals</div>
+      <div class="section-title" style="margin-top:8px;"><span class="st"><i class="ic" data-ic="target"></i> Savings goals</span></div>
       <div id="goalsList"></div>
       <button class="btn ghost" id="addGoal">+ Add a savings goal</button>
       <div style="height:18px;"></div>
@@ -182,7 +182,7 @@
 
       <div id="panel-notes" style="display:none;">
         <div class="evsearch">
-          <span class="evsearch-ico">🔍</span>
+          <span class="evsearch-ico"><i class="ic" data-ic="search"></i></span>
           <input id="ntSearch" type="search" placeholder="Search my notes…" autocomplete="off" />
         </div>
         <div class="ntgrid" id="ntGrid"></div>
@@ -201,7 +201,7 @@
 
       <div id="panel-events" style="display:none;">
       <div class="evsearch">
-        <span class="evsearch-ico">🔍</span>
+        <span class="evsearch-ico"><i class="ic" data-ic="search"></i></span>
         <input id="evSearch" type="search" placeholder="Search events…" autocomplete="off" />
       </div>
       <div class="seg evseg" id="evFilter">
@@ -248,7 +248,7 @@
   <section class="screen" id="screen-history">
     <header class="top" style="display:flex;justify-content:space-between;align-items:flex-start;">
       <div><h1>History & insights</h1><div class="sub" id="histMonthLabel"></div></div>
-      <button id="histStatsBtn" class="iconbtn" aria-label="Statistics for all expenses" title="Statistics for all expenses">📈</button>
+      <button id="histStatsBtn" class="iconbtn" aria-label="Statistics for all expenses" title="Statistics for all expenses"><i class="ic" data-ic="chart"></i></button>
     </header>
     <div style="padding:0 16px;">
       <div class="seg" id="monthSeg">
@@ -256,7 +256,7 @@
         <button data-m="1">Last month</button>
       </div>
       <div class="card">
-        <div class="section-title">💵 Income this month — total: <span id="histIncomeTotal" class="num">0</span></div>
+        <div class="section-title"><span class="st"><i class="ic" data-ic="in"></i> Income this month — total:</span> <span id="histIncomeTotal" class="num">0</span></div>
         <div id="incomeList"></div>
       </div>
       <div class="card">
@@ -297,11 +297,11 @@
         <button class="qbtn income" id="addCreance">＋ Owed to me</button>
       </div>
       <div class="card">
-        <div class="section-title">💸 My debts — total to pay: <span id="dettesTotal" class="num">0</span></div>
+        <div class="section-title"><span class="st"><i class="ic" data-ic="out"></i> My debts — total to pay:</span> <span id="dettesTotal" class="num">0</span></div>
         <div id="dettesList"></div>
       </div>
       <div class="card">
-        <div class="section-title">💰 Owed to me — total to receive: <span id="creancesTotal" class="num">0</span></div>
+        <div class="section-title"><span class="st"><i class="ic" data-ic="in"></i> Owed to me — total to receive:</span> <span id="creancesTotal" class="num">0</span></div>
         <div id="creancesList"></div>
       </div>
     </div>
@@ -310,7 +310,7 @@
   <section class="screen" id="screen-stats">
     <header class="top" style="display:flex;align-items:center;gap:8px;">
       <button class="backbtn" id="statsBack" aria-label="Back">‹</button>
-      <div><h1>📈 Statistics</h1><div class="sub" id="statsSub">How your spending evolves</div></div>
+      <div><h1>Statistics</h1><div class="sub" id="statsSub">How your spending evolves</div></div>
     </header>
     <div style="padding:0 16px;">
       <div class="seg" id="statsSeg">

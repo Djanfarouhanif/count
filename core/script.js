@@ -1124,11 +1124,13 @@ function renderRoutines(){
   /* --- bandeau de la semaine (lundi -> dimanche) --- */
   const sel = keyDate(k), mon = new Date(sel); mon.setDate(sel.getDate() - (sel.getDay()+6)%7);
   const days = Array.from({length:7}, (_,i)=>{ const d = new Date(mon); d.setDate(mon.getDate()+i); return d; });
+  // 1er jour où une routine existait : avant, rien n'est prévu, donc rien n'est jamais « manqué »
+  const firstDay = list.length ? list.map(r=>dayKey(new Date(r.createdAt))).sort()[0] : today;
   $("#rtWeek").innerHTML = `<button class="rt-nav" data-nav="-7" aria-label="Semaine précédente">‹</button>`
     + days.map(d=>{
       const dk = dayKey(d), its = list.filter(r=>rtOn(r, dk)), nd = its.filter(r=>rtDone(r, dk)).length;
       const mark = !its.length || dk>today ? "" : nd===its.length ? "ok" : nd ? "part" : "";
-      return `<button class="rt-day${dk===k?" sel":""}${dk===today?" td":""}${dk>today?" fut":""}" data-day="${dk}">
+      return `<button class="rt-day${dk===k?" sel":""}${dk===today?" td":""}${dk>today?" fut":""}${dk<firstDay?" pre":""}" data-day="${dk}">
         <span class="wd">${WEEKDAYS[d.getDay()].replace(".","")}</span><span class="dn">${d.getDate()}</span><i class="${mark}"></i></button>`;
     }).join("")
     + `<button class="rt-nav" data-nav="7" aria-label="Semaine suivante">›</button>`;
@@ -1150,7 +1152,13 @@ function renderRoutines(){
     $("#rtList").innerHTML = `<div class="empty">Aucune routine pour l'instant.<br>Touche ＋ pour en créer une (ex : ⏰ Me lever à 6 h).</div>`;
     return;
   }
-  if(!items.length){ $("#rtList").innerHTML = `<div class="empty">Rien de prévu ${dayName}.</div>`; return; }
+  if(!items.length){
+    // avant la création : la routine n'existait pas, ce n'est pas un jour manqué
+    const existed = list.some(r=>dayKey(new Date(r.createdAt)) <= k);
+    $("#rtList").innerHTML = `<div class="empty">${existed ? `Rien de prévu ${dayName}.`
+      : "Tes routines n'existaient pas encore ce jour-là :<br>rien à rattraper."}</div>`;
+    return;
+  }
   const shown = items.filter(r=> routineFilter==="all" || (routineFilter==="done") === rtDone(r, k));
   if(!shown.length){
     $("#rtList").innerHTML = `<div class="empty">${routineFilter==="todo" ? (future ? "Rien à cocher pour un jour à venir." : "Tout est fait 🎉") : "Rien de coché pour l'instant."}</div>`;

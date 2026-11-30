@@ -409,7 +409,9 @@
   .pl-today{margin:-2px 0 8px;}
 
   /* ----- Routine (vue « Routine » de l'onglet 👤) ----- */
-  #eventsSeg button{font-size:13px;padding:10px 2px;white-space:nowrap;}
+  #eventsSeg button{padding:9px 2px;display:flex;align-items:center;justify-content:center;line-height:0;}
+  #eventsSeg button svg{display:block;}
+  .rt-day.pre .dn,.rt-day.pre .wd{color:#cfcfcf;}
   .rt-week{padding:8px 6px;}
   .rt-wk{display:flex;align-items:center;}
   .rt-nav{flex:0 0 auto;width:22px;border:0;background:none;font-size:22px;line-height:1;color:var(--muted);cursor:pointer;font-family:inherit;padding:0;}

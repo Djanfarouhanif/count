@@ -84,6 +84,12 @@
     color:#fff;border-radius:28px;padding:22px;box-shadow:0 14px 30px rgba(0,0,0,.18);
     margin-bottom:14px;
   }
+  .hero-top{display:flex;justify-content:space-between;align-items:center;gap:10px;}
+  .hero-eye{flex:0 0 auto;width:38px;height:38px;border:0;border-radius:12px;background:rgba(255,255,255,.12);color:#fff;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;margin:-6px -6px -6px 0;}
+  .hero-eye .ic{width:20px;height:20px;}
+  .hero-eye:active{background:rgba(255,255,255,.22);}
+  .mp-pad{max-width:300px;margin:0 auto 6px;}
   .hero .label{opacity:.7;font-size:13px;font-weight:600;}
   .hero .big{font-size:38px;font-weight:700;margin:4px 0 2px;letter-spacing:-1px;}
   .hero .row{display:flex;gap:10px;margin-top:14px;}

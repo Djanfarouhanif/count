@@ -247,6 +247,7 @@ const ICO = {
   warn:     '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
   danger:   '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/>',
   eye:      '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:   '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   ok:       '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
   check:    '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   trash:    '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
@@ -431,12 +432,15 @@ function renderHome(){
   $("#monthLabel").textContent = "All your money, tracked";
   $("#moisCourant").textContent = monthName(cur);
 
-  // hero : solde global réellement disponible
+  // hero : solde global réellement disponible — masqué (******) tant qu'on n'a pas tapé son code
   const heroEl = $("#soldeGlobal");
-  heroEl.textContent = fmtF(solde);
-  heroEl.style.color = solde < 0 ? "#ffe1de" : "#fff";
-  $("#heroIncome").textContent = fmt(revMois);
-  $("#heroDepense").textContent = fmt(depMois);
+  heroEl.textContent = moneyShown ? fmtF(solde) : `${MASK} FCFA`;
+  heroEl.style.color = solde < 0 && moneyShown ? "#ffe1de" : "#fff";
+  $("#heroIncome").textContent  = moneyShown ? fmt(revMois) : MASK;
+  $("#heroDepense").textContent = moneyShown ? fmt(depMois) : MASK;
+  const eye = $("#heroEye");
+  eye.innerHTML = ico(moneyShown ? "eyeOff" : "eye");
+  eye.setAttribute("aria-label", moneyShown ? "Hide amounts" : "Show amounts"); eye.title = eye.getAttribute("aria-label");
 
   // carte du mois
   $("#mRevenu").textContent  = fmt(revMois);
@@ -449,13 +453,13 @@ function renderHome(){
   // alerte : tout est rapporté à l'argent global
   const box = $("#untrackedAlert");
   if(solde < 0){
-    box.innerHTML = `<div class="alert bad"><span class="ico">${ico("danger")}</span><div>Negative balance: you've committed <span class="amt">${fmtF(-solde)}</span> more than you have.</div></div>`;
+    box.innerHTML = `<div class="alert bad"><span class="ico">${ico("danger")}</span><div>Negative balance: you've committed <span class="amt">${moneyShown?fmtF(-solde):MASK}</span> more than you have.</div></div>`;
   } else if(revMois>0 && resteMois < 0){
     box.innerHTML = `<div class="alert warn"><span class="ico">${ico("warn")}</span><div>This month you've spent/saved <span class="amt">${fmtF(-resteMois)}</span> more than your income — you're dipping into your reserves.</div></div>`;
   } else if(depMois===0 && epaMois===0){
     box.innerHTML = `<div class="alert warn"><span class="ico">${ico("eye")}</span><div>Nothing logged this month. Record every expense to see where your money goes.</div></div>`;
   } else {
-    box.innerHTML = `<div class="alert ok"><span class="ico">${ico("ok")}</span><div>You have <span class="amt">${fmtF(resteMois)}</span> left to spend this month, and <span class="amt">${fmtF(solde)}</span> in total.</div></div>`;
+    box.innerHTML = `<div class="alert ok"><span class="ico">${ico("ok")}</span><div>You have <span class="amt">${fmtF(resteMois)}</span> left to spend this month, and <span class="amt">${moneyShown?fmtF(solde):MASK}</span> in total.</div></div>`;
   }
 
   // derniers mouvements (revenus + dépenses mêlés)
@@ -2819,6 +2823,53 @@ function unlockApp(){
   renderAll();
 }
 $("#lockSkip").addEventListener("click",()=>{ $("#lock").style.display="none"; renderAll(); });
+
+/* ----- Montants de la carte noire masqués : l'œil demande le code avant de les montrer -----
+   Rien n'est enregistré : à chaque ouverture (et dès que l'app passe en arrière-plan) tout est remasqué. */
+const MASK = "******";
+let moneyShown = false;
+function hideMoney(){ if(moneyShown){ moneyShown = false; if(S) renderHome(); } }
+document.addEventListener("visibilitychange", ()=>{ if(document.hidden) hideMoney(); });
+$("#heroEye").addEventListener("click", ()=>{
+  if(moneyShown) return hideMoney();
+  if(!(S.pin && S.pin.length)){
+    // pas de code : on propose d'en créer un (sinon n'importe qui pourrait voir l'argent)
+    openSheet(`
+      <h3>${ico("lock")} Show your money</h3>
+      <div class="small">You haven't set a PIN yet. Create one so that only you can see your balance.</div>
+      <div style="height:14px;"></div>
+      <button class="btn" id="mpCreate">Create a PIN</button>
+      <div style="text-align:center;margin-top:12px;"><button class="linkbtn" id="mpAnyway">Show without a PIN</button></div>`);
+    $("#mpCreate").addEventListener("click", ()=>{ closeSheet(); showLock("create"); });
+    $("#mpAnyway").addEventListener("click", ()=>{ moneyShown = true; closeSheet(); renderHome(); });
+    return;
+  }
+  let buf = "";
+  openSheet(`
+    <h3>${ico("lock")} Enter your PIN</h3>
+    <div class="small" id="mpSub">to show your money</div>
+    <div class="dots" id="mpDots"></div>
+    <div class="lockpad mp-pad" id="mpPad">
+      ${["1","2","3","4","5","6","7","8","9","","0","del"].map(k=> k==="" ? `<span></span>`
+        : k==="del" ? `<button class="lk fn" data-k="del" aria-label="Delete">${ico("backspace")}</button>`
+        : `<button class="lk" data-k="${k}">${k}</button>`).join("")}
+    </div>`);
+  const dots = err => { $("#mpDots").innerHTML = Array.from({length:PIN_LEN},(_,i)=>
+    `<div class="dot-pin${i<buf.length?" on":""}${err?" err":""}"></div>`).join(""); };
+  dots();
+  $("#mpPad").addEventListener("click", e=>{
+    const b = e.target.closest("[data-k]"); if(!b) return;
+    const k = b.dataset.k;
+    if(k==="del"){ buf = buf.slice(0,-1); dots(); return; }
+    if(buf.length >= PIN_LEN) return;
+    buf += k; dots();
+    if(buf.length < PIN_LEN) return;
+    setTimeout(()=>{
+      if(buf === S.pin){ moneyShown = true; closeSheet(); renderHome(); }
+      else { dots(true); $("#mpSub").textContent = "Wrong PIN, try again"; shake($("#mpDots")); buf = ""; setTimeout(()=>dots(), 450); }
+    }, 140);
+  });
+});
 
 // Bouton 🔒 de l'accueil : activer / modifier / désactiver le code
 $("#lockBtn").addEventListener("click",()=>{

@@ -665,7 +665,10 @@ function renderBudget(){
   }).join("");
 
   // carte salaire mensuel (espace dédié)
-  $("#salaireBig").textContent = fmtF(S.salaireMensuel);
+  $("#salaireBig").textContent = moneyShown ? fmtF(S.salaireMensuel) : `${MASK} FCFA`;
+  const sEye = $("#salEye");
+  sEye.innerHTML = ico(moneyShown ? "eyeOff" : "eye");
+  sEye.setAttribute("aria-label", moneyShown ? "Hide amounts" : "Show amounts"); sEye.title = sEye.getAttribute("aria-label");
   const credites = S.income.filter(i=>i.auto).length;
   $("#salaireInfo").textContent = S.salaireMensuel>0
     ? `Credited automatically every month (${credites} month${credites>1?"s":""} credited so far).`
@@ -2556,6 +2559,10 @@ function applySalaire(newSal){
   ensureSalary();
 }
 $("#editSalaire").addEventListener("click",()=>{
+  if(!moneyShown) return askPin(()=>{ showMoney(); openSalarySheet(); });
+  openSalarySheet();
+});
+function openSalarySheet(){
   openSheet(`
     <h3>${ico("briefcase")} Set monthly salary</h3>
     <div class="small">This amount is added to your available money automatically every month. Update it whenever your salary changes.</div>
@@ -2570,7 +2577,7 @@ $("#editSalaire").addEventListener("click",()=>{
     applySalaire(Number($("#salAmt").value.replace(/\D/g,""))||0);
     save();closeSheet();toast("Salary saved");renderAll();
   });
-});
+}
 
 /* ----- Limites par catégorie : l'utilisateur définit chaque plafond ----- */
 $("#editLimits").addEventListener("click",()=>{
@@ -2824,14 +2831,20 @@ function unlockApp(){
 }
 $("#lockSkip").addEventListener("click",()=>{ $("#lock").style.display="none"; renderAll(); });
 
-/* ----- Montants de la carte noire masqués : l'œil demande le code avant de les montrer -----
+/* ----- Montants masqués (carte noire de l'accueil + salaire mensuel) : l'œil demande le code -----
+   Un seul état pour les deux : taper le code une fois montre tout, l'œil barré remasque tout.
    Rien n'est enregistré : à chaque ouverture (et dès que l'app passe en arrière-plan) tout est remasqué. */
 const MASK = "******";
 let moneyShown = false;
-function hideMoney(){ if(moneyShown){ moneyShown = false; if(S) renderHome(); } }
+function renderMoney(){ if(S){ renderHome(); renderBudget(); } }
+function showMoney(){ moneyShown = true; closeSheet(); renderMoney(); }
+function hideMoney(){ if(moneyShown){ moneyShown = false; renderMoney(); } }
 document.addEventListener("visibilitychange", ()=>{ if(document.hidden) hideMoney(); });
-$("#heroEye").addEventListener("click", ()=>{
-  if(moneyShown) return hideMoney();
+function toggleMoney(){ moneyShown ? hideMoney() : askPin(showMoney); }
+$("#heroEye").addEventListener("click", toggleMoney);
+$("#salEye").addEventListener("click", toggleMoney);
+// demande le code puis appelle onOk (sans code configuré : propose d'en créer un)
+function askPin(onOk){
   if(!(S.pin && S.pin.length)){
     // pas de code : on propose d'en créer un (sinon n'importe qui pourrait voir l'argent)
     openSheet(`
@@ -2841,7 +2854,7 @@ $("#heroEye").addEventListener("click", ()=>{
       <button class="btn" id="mpCreate">Create a PIN</button>
       <div style="text-align:center;margin-top:12px;"><button class="linkbtn" id="mpAnyway">Show without a PIN</button></div>`);
     $("#mpCreate").addEventListener("click", ()=>{ closeSheet(); showLock("create"); });
-    $("#mpAnyway").addEventListener("click", ()=>{ moneyShown = true; closeSheet(); renderHome(); });
+    $("#mpAnyway").addEventListener("click", onOk);
     return;
   }
   let buf = "";
@@ -2865,11 +2878,11 @@ $("#heroEye").addEventListener("click", ()=>{
     buf += k; dots();
     if(buf.length < PIN_LEN) return;
     setTimeout(()=>{
-      if(buf === S.pin){ moneyShown = true; closeSheet(); renderHome(); }
+      if(buf === S.pin) onOk();
       else { dots(true); $("#mpSub").textContent = "Wrong PIN, try again"; shake($("#mpDots")); buf = ""; setTimeout(()=>dots(), 450); }
     }, 140);
   });
-});
+}
 
 // Bouton 🔒 de l'accueil : activer / modifier / désactiver le code
 $("#lockBtn").addEventListener("click",()=>{

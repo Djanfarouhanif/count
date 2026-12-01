@@ -89,6 +89,7 @@
     display:flex;align-items:center;justify-content:center;cursor:pointer;margin:-6px -6px -6px 0;}
   .hero-eye .ic{width:20px;height:20px;}
   .hero-eye:active{background:rgba(255,255,255,.22);}
+  .sal-row{display:flex;align-items:center;justify-content:space-between;gap:10px;}
   .mp-pad{max-width:300px;margin:0 auto 6px;}
   .hero .label{opacity:.7;font-size:13px;font-weight:600;}
   .hero .big{font-size:38px;font-weight:700;margin:4px 0 2px;letter-spacing:-1px;}

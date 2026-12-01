@@ -804,8 +804,11 @@ function progBar(name, used, budget, isSaving){
 ============================================================ */
 function renderSaving(){
   // épargne de sécurité (réserve libre)
-  $("#reserveBig").textContent = fmtF(S.reserve||0);
-  $("#reserveInfo").textContent = `Available to set aside: ${fmtF(Math.max(0,soldeGlobal()))}`;
+  $("#reserveBig").textContent = moneyShown ? fmtF(S.reserve||0) : `${MASK} FCFA`;
+  $("#reserveInfo").textContent = `Available to set aside: ${moneyShown ? fmtF(Math.max(0,soldeGlobal())) : MASK+" FCFA"}`;
+  const rEye = $("#resEye");
+  rEye.innerHTML = ico(moneyShown ? "eyeOff" : "eye");
+  rEye.setAttribute("aria-label", moneyShown ? "Hide amounts" : "Show amounts"); rEye.title = rEye.getAttribute("aria-label");
 
   // objectifs d'achat
   $("#goalsList").innerHTML = S.goals.length ? S.goals.map(g=>{
@@ -862,8 +865,10 @@ function openReserve(sense){
     save();closeSheet();renderAll();
   });
 }
-$("#reserveAdd").addEventListener("click",()=>openReserve("add"));
-$("#reserveSub").addEventListener("click",()=>openReserve("sub"));
+// ajouter / retirer montre la réserve et l'argent disponible : code demandé si les montants sont masqués
+const withMoney = fn => ()=>{ if(moneyShown) return fn(); askPin(()=>{ showMoney(); fn(); }); };
+$("#reserveAdd").addEventListener("click",withMoney(()=>openReserve("add")));
+$("#reserveSub").addEventListener("click",withMoney(()=>openReserve("sub")));
 
 /* ============================================================
    ÉVÉNEMENTS
@@ -2831,18 +2836,19 @@ function unlockApp(){
 }
 $("#lockSkip").addEventListener("click",()=>{ $("#lock").style.display="none"; renderAll(); });
 
-/* ----- Montants masqués (carte noire de l'accueil + salaire mensuel) : l'œil demande le code -----
+/* ----- Montants masqués (carte noire de l'accueil + salaire mensuel + réserve de sécurité) : l'œil demande le code -----
    Un seul état pour les deux : taper le code une fois montre tout, l'œil barré remasque tout.
    Rien n'est enregistré : à chaque ouverture (et dès que l'app passe en arrière-plan) tout est remasqué. */
 const MASK = "******";
 let moneyShown = false;
-function renderMoney(){ if(S){ renderHome(); renderBudget(); } }
+function renderMoney(){ if(S){ renderHome(); renderBudget(); renderSaving(); } }
 function showMoney(){ moneyShown = true; closeSheet(); renderMoney(); }
 function hideMoney(){ if(moneyShown){ moneyShown = false; renderMoney(); } }
 document.addEventListener("visibilitychange", ()=>{ if(document.hidden) hideMoney(); });
 function toggleMoney(){ moneyShown ? hideMoney() : askPin(showMoney); }
 $("#heroEye").addEventListener("click", toggleMoney);
 $("#salEye").addEventListener("click", toggleMoney);
+$("#resEye").addEventListener("click", toggleMoney);
 // demande le code puis appelle onOk (sans code configuré : propose d'en créer un)
 function askPin(onOk){
   if(!(S.pin && S.pin.length)){

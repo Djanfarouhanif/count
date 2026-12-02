@@ -484,11 +484,12 @@ function incomeRow(i){
   return `<div class="tx in" data-inid="${i.id}">
     <div class="av av-in">${ico(i.auto?"briefcase":"in")}</div>
     <div class="meta"><div class="t">${escapeHtml(i.note||"Income")}</div><div class="s">${when}</div></div>
-    <div class="val num">+${fmt(i.amount)}</div>
+    <div class="val num">+${moneyShown ? fmt(i.amount) : MASK}</div>
   </div>`;
 }
+// la fiche d'un revenu montre son montant : code demandé si les montants sont masqués
 function bindIncomeRows(sel){
-  $$(sel+" .tx.in").forEach(row=>row.addEventListener("click",()=>openIncomeSheet(row.dataset.inid)));
+  $$(sel+" .tx.in").forEach(row=>row.addEventListener("click",withMoney(()=>openIncomeSheet(row.dataset.inid))));
 }
 
 function txRow(t){
@@ -1973,7 +1974,7 @@ function renderHistory(){
 
   // historique des revenus du mois (salaire + ponctuels)
   const incs = S.income.filter(i=>i.date.slice(0,7)===yms).sort((a,b)=>b.date.localeCompare(a.date));
-  $("#histIncomeTotal").textContent = fmt(incs.reduce((a,i)=>a+i.amount,0)) + " FCFA";
+  $("#histIncomeTotal").textContent = (moneyShown ? fmt(incs.reduce((a,i)=>a+i.amount,0)) : MASK) + " FCFA";
   $("#incomeList").innerHTML = incs.length ? incs.map(incomeRow).join("") : `<div class="empty">No income this month.</div>`;
   bindIncomeRows("#incomeList");
 
@@ -2843,7 +2844,7 @@ $("#lockSkip").addEventListener("click",()=>{ $("#lock").style.display="none"; r
    Rien n'est enregistré : à chaque ouverture (et dès que l'app passe en arrière-plan) tout est remasqué. */
 const MASK = "******";
 let moneyShown = false;
-function renderMoney(){ if(S){ renderHome(); renderBudget(); renderSaving(); renderDebts(); } }
+function renderMoney(){ if(S){ renderHome(); renderBudget(); renderSaving(); renderDebts(); renderHistory(); } }
 function showMoney(){ moneyShown = true; closeSheet(); renderMoney(); }
 function hideMoney(){ if(moneyShown){ moneyShown = false; renderMoney(); } }
 document.addEventListener("visibilitychange", ()=>{ if(document.hidden) hideMoney(); });

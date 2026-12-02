@@ -443,11 +443,13 @@ function renderHome(){
   eye.setAttribute("aria-label", moneyShown ? "Hide amounts" : "Show amounts"); eye.title = eye.getAttribute("aria-label");
 
   // carte du mois
-  $("#mRevenu").textContent  = fmt(revMois);
-  $("#mDepense").textContent = fmt(depMois);
-  $("#mEpargne").textContent = fmt(epaMois);
+  // (masquée comme la carte noire tant que le code n'a pas été tapé)
+  const M = v => moneyShown ? v : MASK;
+  $("#mRevenu").textContent  = M(fmt(revMois));
+  $("#mDepense").textContent = M(fmt(depMois));
+  $("#mEpargne").textContent = M(fmt(epaMois));
   const resteEl = $("#mReste");
-  resteEl.textContent = fmtF(resteMois);
+  resteEl.textContent = moneyShown ? fmtF(resteMois) : `${MASK} FCFA`;
   resteEl.style.color = resteMois < 0 ? "var(--red)" : "var(--green)";
 
   // alerte : tout est rapporté à l'argent global
@@ -455,11 +457,11 @@ function renderHome(){
   if(solde < 0){
     box.innerHTML = `<div class="alert bad"><span class="ico">${ico("danger")}</span><div>Negative balance: you've committed <span class="amt">${moneyShown?fmtF(-solde):MASK}</span> more than you have.</div></div>`;
   } else if(revMois>0 && resteMois < 0){
-    box.innerHTML = `<div class="alert warn"><span class="ico">${ico("warn")}</span><div>This month you've spent/saved <span class="amt">${fmtF(-resteMois)}</span> more than your income — you're dipping into your reserves.</div></div>`;
+    box.innerHTML = `<div class="alert warn"><span class="ico">${ico("warn")}</span><div>This month you've spent/saved <span class="amt">${M(fmtF(-resteMois))}</span> more than your income — you're dipping into your reserves.</div></div>`;
   } else if(depMois===0 && epaMois===0){
     box.innerHTML = `<div class="alert warn"><span class="ico">${ico("eye")}</span><div>Nothing logged this month. Record every expense to see where your money goes.</div></div>`;
   } else {
-    box.innerHTML = `<div class="alert ok"><span class="ico">${ico("ok")}</span><div>You have <span class="amt">${fmtF(resteMois)}</span> left to spend this month, and <span class="amt">${moneyShown?fmtF(solde):MASK}</span> in total.</div></div>`;
+    box.innerHTML = `<div class="alert ok"><span class="ico">${ico("ok")}</span><div>You have <span class="amt">${M(fmtF(resteMois))}</span> left to spend this month, and <span class="amt">${moneyShown?fmtF(solde):MASK}</span> in total.</div></div>`;
   }
 
   // derniers mouvements (revenus + dépenses mêlés)
@@ -1799,8 +1801,8 @@ function renderDebts(){
   const dettesDue   = S.debts.filter(d=>d.type==="dette"   && !d.settled).reduce((a,d)=>a+d.amount,0);
   const creancesDue = S.debts.filter(d=>d.type==="creance" && !d.settled).reduce((a,d)=>a+d.amount,0);
   // carte d'accueil
-  $("#dettesDue").textContent   = fmt(dettesDue);
-  $("#creancesDue").textContent = fmt(creancesDue);
+  $("#dettesDue").textContent   = moneyShown ? fmt(dettesDue)   : MASK;   // résumé de l'accueil : masqué
+  $("#creancesDue").textContent = moneyShown ? fmt(creancesDue) : MASK;
   // écran dédié
   $("#dettesTotal").textContent   = fmt(dettesDue);
   $("#creancesTotal").textContent = fmt(creancesDue);
@@ -2841,7 +2843,7 @@ $("#lockSkip").addEventListener("click",()=>{ $("#lock").style.display="none"; r
    Rien n'est enregistré : à chaque ouverture (et dès que l'app passe en arrière-plan) tout est remasqué. */
 const MASK = "******";
 let moneyShown = false;
-function renderMoney(){ if(S){ renderHome(); renderBudget(); renderSaving(); } }
+function renderMoney(){ if(S){ renderHome(); renderBudget(); renderSaving(); renderDebts(); } }
 function showMoney(){ moneyShown = true; closeSheet(); renderMoney(); }
 function hideMoney(){ if(moneyShown){ moneyShown = false; renderMoney(); } }
 document.addEventListener("visibilitychange", ()=>{ if(document.hidden) hideMoney(); });

@@ -60,6 +60,9 @@ let S = null;            // rempli au démarrage par load()
 let dataLoaded = false;  // true si les données ont bien été chargées depuis le serveur
 let needsSave = false;   // true si normalize a fait une migration à persister
 
+// catégorie des dépenses venues de My Business (créée seulement s'il y a des écritures)
+const BIZ_CAT = {id:"business", name:"Business", icon:"🏪", color:"#141414", bucket:"besoins", limit:0};
+const bizMirrorNote = (b, e) => b.name + (e.label ? " · " + e.label : "");
 function normalize(s){
   s = s || {};
   s.pin = typeof s.pin === "string" ? s.pin : "";
@@ -142,6 +145,23 @@ function normalize(s){
     needsSave = true;
   });
   delete s.revenu;
+  // argent des business reflété dans le budget : dépense -> S.tx (catégorie « Business »), gain -> S.income.
+  // Chaque miroir porte bizEntryId. On recrée ceux qui manquent et on retire ceux dont l'écriture n'existe plus.
+  const live = new Map();
+  s.businesses.forEach(b=>b.entries.forEach(e=>live.set(e.id, {b, e})));
+  const keep = type => x => !x.bizEntryId || (live.has(x.bizEntryId) && live.get(x.bizEntryId).e.type===type);
+  const nTx = s.tx.length, nIn = s.income.length;
+  s.tx = s.tx.filter(keep("out")); s.income = s.income.filter(keep("in"));
+  if(s.tx.length!==nTx || s.income.length!==nIn) needsSave = true;
+  if(live.size && !s.cats.some(c=>c.id===BIZ_CAT.id)){ s.cats.push({...BIZ_CAT}); needsSave = true; }
+  live.forEach(({b, e})=>{
+    const arr = e.type==="out" ? s.tx : s.income;
+    if(arr.some(x=>x.bizEntryId===e.id)) return;
+    const m = {id:uid(), amount:e.amount, note:bizMirrorNote(b,e), date:e.date+"T12:00:00.000Z", bizId:b.id, bizEntryId:e.id};
+    if(e.type==="out") m.catId = BIZ_CAT.id;
+    arr.push(m); needsSave = true;
+  });
+  s.tx.forEach(x=>{ if(x.bizEntryId) x.catId = BIZ_CAT.id; });
   return s;
 }
 // libellé du mouvement généré par un règlement
@@ -523,7 +543,7 @@ function bindTxRows(sel){
 ============================================================ */
 let selectedCat = null;
 function renderCatGrid(){
-  $("#catGrid").innerHTML = S.cats.map(c=>`
+  $("#catGrid").innerHTML = S.cats.filter(c=>c.id!==BIZ_CAT.id).map(c=>`
     <div class="cat${selectedCat===c.id?' sel':''}" data-cat="${c.id}">
       <div class="ci">${c.icon}</div><div class="cn">${c.name}</div>
     </div>`).join("")
@@ -2372,6 +2392,7 @@ $("#sheetBg").addEventListener("click",closeSheet);
 
 function openTxSheet(id){
   const t=S.tx.find(x=>x.id===id); if(!t)return;
+  if(t.bizEntryId) return openBizMirrorSheet(t, "out");
   const c=catById(t.catId);
   const linked = t.debtId ? S.debts.find(x=>x.id===t.debtId) : null;
   const rec    = t.recId  ? (S.recurrents||[]).find(x=>x.id===t.recId) : null;
@@ -2384,7 +2405,7 @@ function openTxSheet(id){
     <label class="fld">Amount (FCFA)</label>
     <input id="edAmt" inputmode="numeric" value="${fmt(t.amount)}" />
     <label class="fld">Category</label>
-    <select id="edCat">${S.cats.map(cc=>`<option value="${cc.id}" ${cc.id===t.catId?"selected":""}>${cc.icon} ${cc.name}</option>`).join("")}</select>
+    <select id="edCat">${S.cats.filter(cc=>cc.id!==BIZ_CAT.id).map(cc=>`<option value="${cc.id}" ${cc.id===t.catId?"selected":""}>${cc.icon} ${cc.name}</option>`).join("")}</select>
     <label class="fld">Date</label>
     <input id="edDate" type="date" value="${t.date.slice(0,10)}" />
     <label class="fld">Note</label>
@@ -2435,6 +2456,7 @@ function openAddIncome(){
 }
 function openIncomeSheet(id){
   const i=S.income.find(x=>x.id===id); if(!i)return;
+  if(i.bizEntryId) return openBizMirrorSheet(i, "in");
   const linked = i.debtId ? S.debts.find(x=>x.id===i.debtId) : null;
   openSheet(`
     <h3>${linked?ico("swap")+" Loan repaid":(i.auto?ico("briefcase")+" Salary":ico("in")+" Income")}</h3>
@@ -2941,6 +2963,48 @@ $$("#launcher [data-app]").forEach(b=>b.addEventListener("click",()=>openApp(b.d
 $("#appsBtn").addEventListener("click", showLauncher);
 
 const BIZ_STATUS = {active:"Active", paused:"Paused", closed:"Closed"};
+/* Lien avec My Budget : chaque écriture d'un business a un « miroir » dans le budget
+   (dépense -> S.tx catégorie Business, gain -> S.income), qui porte bizEntryId.
+   On le modifie / supprime uniquement depuis My Business pour que les deux restent identiques. */
+function syncBizMirror(b, e){
+  const mine = x => x.bizEntryId===e.id;
+  if(e.type==="out") S.income = S.income.filter(x=>!mine(x)); else S.tx = S.tx.filter(x=>!mine(x));
+  if(e.type==="out" && !S.cats.some(c=>c.id===BIZ_CAT.id)) S.cats.push({...BIZ_CAT});
+  const arr = e.type==="out" ? S.tx : S.income;
+  let m = arr.find(mine);
+  if(!m){ m = {id:uid(), bizEntryId:e.id}; arr.push(m); }
+  const sameDay = m.date && m.date.slice(0,10)===e.date;
+  Object.assign(m, {amount:e.amount, note:bizMirrorNote(b, e), bizId:b.id,
+    date: sameDay ? m.date : (e.date===todayDate() ? todayISO() : e.date+"T12:00:00.000Z")});
+  if(e.type==="out") m.catId = BIZ_CAT.id;
+}
+function removeBizMirrors(ids){
+  const set = new Set(ids);
+  S.tx = S.tx.filter(x=>!set.has(x.bizEntryId));
+  S.income = S.income.filter(x=>!set.has(x.bizEntryId));
+}
+// fiche d'une dépense / d'un revenu venant d'un business, vue depuis My Budget
+function openBizMirrorSheet(m, type){
+  const b = bizOf(m.bizId);
+  const e = b && b.entries.find(x=>x.id===m.bizEntryId);
+  openSheet(`
+    <h3>${ico("store")} ${type==="in" ? "Business income" : "Business expense"}</h3>
+    <div class="small">${fmtDateTime(m.date)}</div>
+    <div class="biz-mirror">
+      <div class="k">${b ? `${b.icon?escapeHtml(b.icon)+" ":""}${escapeHtml(b.name)}` : "Business"}</div>
+      <div class="v num">${type==="in"?"+":"−"}${fmtF(m.amount)}</div>
+      ${e && e.label ? `<div class="small">${escapeHtml(e.label)}</div>` : ""}
+    </div>
+    <div class="small">This comes from My Business. Edit or delete it there, so both apps stay the same.</div>
+    <div style="height:14px;"></div>
+    ${b && e ? `<button class="btn" id="bmOpen">Open in My Business</button>` : ""}`);
+  if(b && e) $("#bmOpen").addEventListener("click", ()=>{
+    closeSheet(); $("#launcher").style.display = "none";
+    $("#biz").style.display = "flex"; bizNav = "home"; bizView = "detail"; bizId = b.id; bizTab = "money"; bizMoneyF = "all";
+    $("#bizScroll").scrollTop = 0; renderBiz();
+    openBizEntrySheet(b, null, e.id);
+  });
+}
 let bizView = "list", bizId = null, bizTab = "actions", bizMoneyF = "all", bizShowDone = false;
 const bizOf = id => (S.businesses||[]).find(b=>b.id===id);
 const bizSum = (b, type, ym) => b.entries.filter(e=>e.type===type && (!ym || e.date.slice(0,7)===ym)).reduce((a,e)=>a+e.amount,0);
@@ -3133,21 +3197,22 @@ function openBizSheet(id){
     if(isNew){
       const nb = {id:uid(), ...vals, notes:"", tasks:[], entries:[], createdAt:todayISO()};
       S.businesses.push(nb); bizNav = "home"; bizView = "detail"; bizId = nb.id; bizTab = "actions";
-    } else Object.assign(b, vals);
-    save(); closeSheet(); toast(isNew ? "Business created" : "Business saved"); renderBiz();
+    } else { Object.assign(b, vals); b.entries.forEach(x=>syncBizMirror(b, x)); }   // le nom apparaît dans le budget
+    save(); closeSheet(); toast(isNew ? "Business created" : "Business saved"); renderAll(); renderBiz();
   });
   if(!isNew) $("#bzDel").addEventListener("click",()=>{
     openSheet(`
       <h3>${ico("trash")} Delete "${escapeHtml(b.name)}"?</h3>
-      <div class="small">Its actions, money records and notes will be deleted. This can't be undone.</div>
+      <div class="small">Its actions, money records and notes will be deleted, and its money removed from My Budget. This can't be undone.</div>
       <div style="height:14px;"></div>
       <button class="btn" id="bzDelOk" style="background:var(--red);">Delete</button>
       <div style="height:8px;"></div>
       <button class="btn ghost" id="bzDelNo">Cancel</button>`);
     $("#bzDelNo").addEventListener("click", ()=>openBizSheet(id));
     $("#bzDelOk").addEventListener("click", ()=>{
+      removeBizMirrors(b.entries.map(x=>x.id));
       S.businesses = S.businesses.filter(x=>x.id!==id); bizView = "list";
-      save(); closeSheet(); toast("Business deleted"); renderBiz();
+      save(); closeSheet(); toast("Business deleted"); renderAll(); renderBiz();
     });
   });
 }
@@ -3157,7 +3222,7 @@ function openBizEntrySheet(b, type, entryId){
   const isNew = !entryId, isIn = e.type==="in";
   openSheet(`
     <h3>${ico(isIn?"in":"out")} ${isNew ? (isIn?"Money earned":"Money spent") : (isIn?"Edit money earned":"Edit money spent")}</h3>
-    <div class="small">${escapeHtml(b.name)} — kept separate from your personal budget.</div>
+    <div class="small">${escapeHtml(b.name)} — also counted in My Budget (available money, history, statistics).</div>
     <label class="fld">Amount (FCFA)</label>
     <input id="beAmt" inputmode="numeric" value="${e.amount?fmt(e.amount):""}" placeholder="0" />
     <label class="fld">${isIn ? "From what? (optional)" : "For what? (optional)"}</label>
@@ -3174,13 +3239,16 @@ function openBizEntrySheet(b, type, entryId){
     const amount = Number($("#beAmt").value.replace(/\D/g,"")) || 0;
     if(!(amount>0)){ shake($("#beAmt")); return; }
     const vals = {amount, label:$("#beLabel").value.trim(), date:$("#beDate").value || todayDate()};
-    if(isNew) b.entries.push({id:uid(), type:e.type, ...vals, createdAt:todayISO()});
+    let ent = e;
+    if(isNew){ ent = {id:uid(), type:e.type, ...vals, createdAt:todayISO()}; b.entries.push(ent); }
     else Object.assign(e, vals);
-    save(); closeSheet(); toast(isNew ? (isIn ? "Money earned added" : "Money spent added") : "Entry saved"); renderBiz();
+    syncBizMirror(b, ent);   // compté aussi dans My Budget
+    save(); closeSheet(); toast(isNew ? (isIn ? "Money earned added" : "Money spent added") : "Entry saved"); renderAll(); renderBiz();
   });
   if(!isNew) $("#beDel").addEventListener("click",()=>{
     b.entries = b.entries.filter(x=>x.id!==entryId);
-    save(); closeSheet(); toast("Entry deleted"); renderBiz();
+    removeBizMirrors([entryId]);
+    save(); closeSheet(); toast("Entry deleted"); renderAll(); renderBiz();
   });
 }
 function openBizTaskSheet(b, taskId){

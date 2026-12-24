@@ -322,7 +322,16 @@
 
   /* ----- My Business (2e application) ----- */
   .bizapp{position:fixed;top:0;bottom:0;left:0;right:0;max-width:440px;margin:0 auto;z-index:45;background:var(--bg);
-    overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:env(safe-area-inset-bottom);}
+    flex-direction:column;overflow:hidden;}
+  #bizScroll{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:14px;}
+  .biz-chips{margin-bottom:12px;}
+  .bz-bars{display:flex;align-items:flex-end;gap:6px;height:150px;padding-top:6px;}
+  .bz-col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;}
+  .bz-pair{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px;}
+  .bz-b{width:42%;max-width:14px;border-radius:4px 4px 0 0;min-height:2px;}
+  .bz-b.in{background:var(--green);}
+  .bz-b.out{background:var(--red);}
+  .bz-m{font-size:10px;color:var(--muted);height:12px;white-space:nowrap;}
   .biz-pad{padding:0 16px;}
   .biz-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;}
   .biz-top-l{display:flex;align-items:flex-start;gap:10px;min-width:0;}

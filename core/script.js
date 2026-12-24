@@ -2775,7 +2775,7 @@ function renderAll(){
   renderHistory();
   renderDebts();
   renderStats();
-  if($("#biz").style.display==="block") renderBiz();   // 2e app ouverte : on la redessine aussi
+  if($("#biz").style.display==="flex") renderBiz();   // 2e app ouverte : on la redessine aussi
 }
 /* ============================================================
    VERROUILLAGE PAR CODE (pavé 0-9)
@@ -2934,7 +2934,7 @@ function showLauncher(){
 }
 function openApp(app){
   $("#launcher").style.display = "none";
-  if(app==="biz"){ bizView = "list"; $("#biz").style.display = "block"; $("#biz").scrollTop = 0; renderBiz(); }
+  if(app==="biz"){ bizView = "list"; $("#biz").style.display = "flex"; bizNav = "home"; $("#bizScroll").scrollTop = 0; renderBiz(); }
   else { $("#biz").style.display = "none"; renderAll(); }
 }
 $$("#launcher [data-app]").forEach(b=>b.addEventListener("click",()=>openApp(b.dataset.app)));
@@ -2960,6 +2960,9 @@ function bizHero(title, earned, spent, extra){
 }
 function renderBiz(){
   if(!S) return;
+  renderBizNav();
+  if(bizNav==="stats"){ $("#bizScroll").innerHTML = bizStatsHTML(); return bindBizNavViews(); }
+  if(bizNav==="history"){ $("#bizScroll").innerHTML = bizHistoryHTML(); return bindBizNavViews(); }
   const b = bizView==="detail" ? bizOf(bizId) : null;
   if(bizView==="detail" && !b) bizView = "list";
   $("#bizScroll").innerHTML = bizView==="list" ? bizListHTML() : bizDetailHTML(b);
@@ -3075,15 +3078,15 @@ function addBizTask(b){
 $("#bizScroll").addEventListener("click", e=>{
   const a = e.target.closest("[data-act],[data-open],[data-entry]"); if(!a) return;
   if(a.dataset.open){
-    bizView = "detail"; bizId = a.dataset.open; bizTab = "actions"; bizMoneyF = "all"; bizShowDone = false;
-    $("#biz").scrollTop = 0; return renderBiz();
+    bizNav = "home"; bizView = "detail"; bizId = a.dataset.open; bizTab = "actions"; bizMoneyF = "all"; bizShowDone = false;
+    $("#bizScroll").scrollTop = 0; return renderBiz();
   }
   const b = bizOf(bizId);
   if(a.dataset.entry) return openBizEntrySheet(b, null, a.dataset.entry);
   switch(a.dataset.act){
     case "apps":     return showLauncher();
     case "newbiz":   return openBizSheet();
-    case "back":     bizView = "list"; $("#biz").scrollTop = 0; return renderBiz();
+    case "back":     bizView = "list"; $("#bizScroll").scrollTop = 0; return renderBiz();
     case "editbiz":  return openBizSheet(b.id);
     case "in": case "out": return openBizEntrySheet(b, a.dataset.act);
     case "addtask":  return addBizTask(b);
@@ -3129,7 +3132,7 @@ function openBizSheet(id){
     const vals = {name, icon:$("#bzIcon").value.trim(), desc:$("#bzDesc").value.trim(), start:$("#bzStart").value, status};
     if(isNew){
       const nb = {id:uid(), ...vals, notes:"", tasks:[], entries:[], createdAt:todayISO()};
-      S.businesses.push(nb); bizView = "detail"; bizId = nb.id; bizTab = "actions";
+      S.businesses.push(nb); bizNav = "home"; bizView = "detail"; bizId = nb.id; bizTab = "actions";
     } else Object.assign(b, vals);
     save(); closeSheet(); toast(isNew ? "Business created" : "Business saved"); renderBiz();
   });
@@ -3202,6 +3205,161 @@ function openBizTaskSheet(b, taskId){
     b.tasks = b.tasks.filter(x=>x.id!==taskId);
     save(); closeSheet(); toast("Action deleted"); renderBiz();
   });
+}
+
+/* ----- My Business : menu du bas (Business / Stats / History / ＋) ----- */
+let bizNav = "home", bizStatP = "6", bizStatB = "all", bizHistB = "all", bizHistT = "all";
+const NAV_ICO = {
+  home:    '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 12.5V21h14v-8.5"/><path d="M10 21v-5h4v5"/>',
+  stats:   '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7.5V12l3 2"/>',
+};
+const navSvg = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICO[k]}</svg>`;
+function renderBizNav(){
+  const b = (k,l) => `<button data-bnav="${k}" class="${bizNav===k?"on":""}"><span class="ti">${navSvg(k)}</span><span>${l}</span></button>`;
+  $("#bizNav").innerHTML = `<div class="tabpill">${b("home","Business")}${b("stats","Stats")}${b("history","History")}</div>
+    <button class="add" data-bnav="add" aria-label="Add money"><span class="plus">${ico("plus").replace('class="ic"','class="ic" style="width:26px;height:26px"')}</span></button>`;
+}
+$("#bizNav").addEventListener("click", e=>{
+  const x = e.target.closest("[data-bnav]"); if(!x) return;
+  const k = x.dataset.bnav;
+  if(k==="add") return openBizQuickAdd();
+  if(k==="home" && bizNav==="home") bizView = "list";     // 2e appui : retour à la liste
+  bizNav = k; $("#bizScroll").scrollTop = 0; renderBiz();
+});
+// ＋ du menu : ajouter de l'argent gagné / dépensé à un business au choix
+function openBizQuickAdd(){
+  const list = (S.businesses||[]).filter(b=>b.status!=="closed");
+  if(!list.length){ toast("Create a business first"); bizNav = "home"; bizView = "list"; renderBiz(); return openBizSheet(); }
+  const cur = bizView==="detail" && bizOf(bizId) && bizOf(bizId).status!=="closed" ? bizId : list[0].id;
+  openSheet(`
+    <h3>${ico("plus")} Add money</h3>
+    <label class="fld">Business</label>
+    <select id="bqBiz">${list.map(b=>`<option value="${b.id}"${b.id===cur?" selected":""}>${b.icon?escapeHtml(b.icon)+" ":""}${escapeHtml(b.name)}</option>`).join("")}</select>
+    <div style="height:14px;"></div>
+    <div class="quick" style="margin:0;">
+      <button class="qbtn income" id="bqIn">＋ Earned</button>
+      <button class="qbtn expense" id="bqOut">－ Spent</button>
+    </div>`);
+  const go = type => openBizEntrySheet(bizOf($("#bqBiz").value), type);
+  $("#bqIn").addEventListener("click", ()=>go("in"));
+  $("#bqOut").addEventListener("click", ()=>go("out"));
+}
+
+// mois couverts par une période : "month" | "6" | "12" | "all" (depuis la 1re écriture)
+function bizMonths(p, bizList){
+  if(p==="month") return [nowYM()];
+  if(p!=="all") return lastMonths(Number(p));
+  const firsts = bizList.flatMap(b=>b.entries.map(e=>e.date.slice(0,7))).sort();
+  const cur = nowYM(); if(!firsts.length || firsts[0] > cur) return [cur];
+  const out = []; let [y,m] = firsts[0].split("-").map(Number);
+  while(out.length < 600){ const k = y+"-"+String(m).padStart(2,"0"); out.push(k); if(k===cur) break; if(++m>12){ m=1; y++; } }
+  return out;
+}
+const bizHead = (title, sub) => `<header class="top biz-top">
+    <div class="biz-top-l">
+      <button class="iconbtn" data-act="apps" aria-label="Apps" title="Apps">${ico("grid")}</button>
+      <div><h1>${title}</h1><div class="sub">${sub}</div></div>
+    </div>
+  </header>`;
+const bizChips = (id, cur, items) => `<div class="seg evseg biz-chips" id="${id}">${items.map(([k,l])=>`<button data-v="${k}" class="${cur===k?"on":""}">${l}</button>`).join("")}</div>`;
+const bizNameChip = b => [b.id, (b.icon?escapeHtml(b.icon)+" ":"")+escapeHtml(b.name)];
+
+function bizStatsHTML(){
+  const all = S.businesses||[];
+  if(!all.length) return bizHead("Statistics","How your businesses are doing") +
+    `<div class="biz-pad"><div class="card"><div class="empty">No business yet.<br>Create one in the Business tab to see its statistics.</div></div></div>`;
+  if(bizStatB!=="all" && !bizOf(bizStatB)) bizStatB = "all";
+  const list = bizStatB==="all" ? all : [bizOf(bizStatB)];
+  const months = bizMonths(bizStatP, list), set = new Set(months);
+  const ents = list.flatMap(b=>b.entries.filter(e=>set.has(e.date.slice(0,7))).map(e=>({...e, biz:b})));
+  const earned = ents.filter(e=>e.type==="in").reduce((a,e)=>a+e.amount,0);
+  const spent  = ents.filter(e=>e.type==="out").reduce((a,e)=>a+e.amount,0);
+  const profit = earned - spent;
+  const margin = earned ? Math.round(profit*100/earned) : null;
+  const tasks = list.flatMap(b=>b.tasks), tDone = tasks.filter(t=>t.done).length;
+  const late = tasks.filter(t=>!t.done && t.due && t.due < todayDate()).length;
+  const kpi = (k,v,h,c) => `<div class="kpi"><div class="k">${k}</div><div class="v"${c?` style="color:${c}"`:""}>${v}</div>${h?`<div class="h">${h}</div>`:""}</div>`;
+  const pLbl = {month:"this month", "6":"last 6 months", "12":"last 12 months", all:"since the start"}[bizStatP];
+
+  // barres mensuelles gagné / dépensé
+  const per = months.map(m=>({m, i:ents.filter(e=>e.type==="in" && e.date.slice(0,7)===m).reduce((a,e)=>a+e.amount,0),
+                                  o:ents.filter(e=>e.type==="out" && e.date.slice(0,7)===m).reduce((a,e)=>a+e.amount,0)}));
+  const max = Math.max(1, ...per.map(x=>Math.max(x.i,x.o)));
+  const step = Math.max(1, Math.ceil(per.length/6));
+  const bars = `<div class="bz-bars">${per.map((x,n)=>`<div class="bz-col" title="${monthName(x.m)} — earned ${fmt(x.i)}, spent ${fmt(x.o)}">
+      <div class="bz-pair"><span class="bz-b in" style="height:${Math.round(x.i*100/max)}%"></span><span class="bz-b out" style="height:${Math.round(x.o*100/max)}%"></span></div>
+      <div class="bz-m">${n%step===0||n===per.length-1 ? MONTHS[Number(x.m.slice(5))-1].slice(0,3) : ""}</div></div>`).join("")}</div>
+    <div class="chartlegend"><span class="cl"><i style="background:var(--green)"></i>Earned</span><span class="cl"><i style="background:var(--red)"></i>Spent</span></div>`;
+
+  // classement des business (sur la période)
+  const rank = all.map(b=>{ const e = b.entries.filter(x=>set.has(x.date.slice(0,7)));
+    const i = e.filter(x=>x.type==="in").reduce((a,x)=>a+x.amount,0), o = e.filter(x=>x.type==="out").reduce((a,x)=>a+x.amount,0);
+    return {b, i, o, p:i-o}; }).filter(r=>r.i||r.o).sort((x,y)=>y.p-x.p);
+  const rmax = Math.max(1, ...rank.map(r=>Math.abs(r.p)));
+
+  // où part l'argent : dépenses regroupées par libellé
+  const byLbl = {};
+  ents.filter(e=>e.type==="out").forEach(e=>{ const k = (e.label||"Other").trim(); const key = k.toLowerCase();
+    byLbl[key] = byLbl[key] || {l:k, v:0}; byLbl[key].v += e.amount; });
+  const tops = Object.values(byLbl).sort((a,b)=>b.v-a.v).slice(0,5);
+
+  return bizHead("Statistics", `Your businesses, ${pLbl}`) + `<div class="biz-pad">
+    ${bizChips("bzStatP", bizStatP, [["month","This month"],["6","6 months"],["12","12 months"],["all","All"]])}
+    ${all.length>1 ? bizChips("bzStatB", bizStatB, [["all","All businesses"], ...all.map(bizNameChip)]) : ""}
+    ${bizHero(`${ico("chart")} Profit — ${pLbl}`, earned, spent)}
+    <div class="card"><div class="section-title">Key figures</div><div class="kpis">
+      ${kpi("Profit", signed(profit), pLbl, profit<0?"var(--red)":profit>0?"var(--green)":"")}
+      ${kpi("Margin", margin===null ? "—" : margin+" %", "of the money earned")}
+      ${kpi("Average profit / month", signed(Math.round(profit/months.length)), `over ${months.length} month${months.length>1?"s":""}`)}
+      ${kpi("Actions", tasks.length ? `${tDone}/${tasks.length}` : "—", late ? `${late} late` : "done")}
+    </div></div>
+    ${months.length>1 ? `<div class="card"><div class="section-title">Earned vs spent, month by month</div>${bars}</div>` : ""}
+    ${bizStatB==="all" && rank.length ? `<div class="card"><div class="section-title">Profit by business</div>
+      ${rank.map(r=>`<div class="catstat"><div class="ch"><span class="cn">${r.b.icon?escapeHtml(r.b.icon)+" ":""}${escapeHtml(r.b.name)}</span>
+        <span class="cv" style="color:${r.p<0?"var(--red)":"var(--green)"}">${signed(r.p)}</span></div>
+        <div class="bar"><span style="width:${Math.round(Math.abs(r.p)*100/rmax)}%;background:${r.p<0?"var(--red)":"var(--green)"}"></span></div>
+        <div class="small" style="margin-top:4px;">Earned ${fmt(r.i)} · Spent ${fmt(r.o)}</div></div>`).join("")}</div>` : ""}
+    <div class="card"><div class="section-title">Where the money goes</div>
+      ${tops.length ? tops.map(t=>`<div class="catstat"><div class="ch"><span class="cn">${escapeHtml(t.l)}</span><span class="cv">${fmt(t.v)} · ${Math.round(t.v*100/spent)}%</span></div>
+        <div class="bar"><span style="width:${Math.round(t.v*100/tops[0].v)}%"></span></div></div>`).join("")
+        : `<div class="empty">No money spent ${pLbl}.</div>`}</div>
+    <div style="height:18px;"></div></div>`;
+}
+
+function bizHistoryHTML(){
+  const all = S.businesses||[];
+  if(bizHistB!=="all" && !bizOf(bizHistB)) bizHistB = "all";
+  const src = bizHistB==="all" ? all : [bizOf(bizHistB)];
+  const ents = src.flatMap(b=>b.entries.map(e=>({...e, biz:b})))
+    .filter(e=>bizHistT==="all" || e.type===bizHistT)
+    .sort((x,y)=>y.date.localeCompare(x.date) || (y.createdAt||"").localeCompare(x.createdAt||""));
+  const groups = [];
+  ents.forEach(e=>{ const m = e.date.slice(0,7); let g = groups[groups.length-1];
+    if(!g || g.m!==m){ g = {m, list:[]}; groups.push(g); } g.list.push(e); });
+  const body = groups.length ? groups.map(g=>{
+    const i = g.list.filter(e=>e.type==="in").reduce((a,e)=>a+e.amount,0), o = g.list.filter(e=>e.type==="out").reduce((a,e)=>a+e.amount,0);
+    return `<div class="card">
+      <div class="dayhead"><span class="dayname">${monthName(g.m)}</span>
+        <span class="daytot" style="color:${i-o<0?"var(--red)":i-o>0?"var(--green)":"var(--ink)"}">${bizHistT==="all" ? signed(i-o) : fmt(i+o)}</span></div>
+      ${g.list.map(e=>`<div class="tx${e.type==="in"?" in":""}" data-hentry="${e.id}" data-hbiz="${e.biz.id}">
+        <div class="av ${e.type==="in"?"av-in":"av-out"}">${ico(e.type==="in"?"in":"out")}</div>
+        <div class="meta"><div class="t">${escapeHtml(e.label || (e.type==="in"?"Money earned":"Money spent"))}</div>
+          <div class="s">${fmtDate(e.date+"T00:00:00")} · ${e.biz.icon?escapeHtml(e.biz.icon)+" ":""}${escapeHtml(e.biz.name)}</div></div>
+        <div class="val num">${e.type==="in"?"+":"−"}${fmt(e.amount)}</div>
+      </div>`).join("")}
+    </div>`;
+  }).join("") : `<div class="card"><div class="empty">${all.length ? "Nothing recorded here yet." : "No business yet.<br>Create one in the Business tab."}</div></div>`;
+  return bizHead("History", `${ents.length} entr${ents.length===1?"y":"ies"}`) + `<div class="biz-pad">
+    ${all.length>1 ? bizChips("bzHistB", bizHistB, [["all","All businesses"], ...all.map(bizNameChip)]) : ""}
+    ${bizChips("bzHistT", bizHistT, [["all","All"],["in","Earned"],["out","Spent"]])}
+    ${body}<div style="height:18px;"></div></div>`;
+}
+function bindBizNavViews(){
+  const chips = (id, set) => $$("#"+id+" button").forEach(x=>x.addEventListener("click",()=>{ set(x.dataset.v); renderBiz(); }));
+  chips("bzStatP", v=>bizStatP=v); chips("bzStatB", v=>bizStatB=v);
+  chips("bzHistB", v=>bizHistB=v); chips("bzHistT", v=>bizHistT=v);
+  $$("#bizScroll [data-hentry]").forEach(r=>r.addEventListener("click",()=>openBizEntrySheet(bizOf(r.dataset.hbiz), null, r.dataset.hentry)));
 }
 
 // Démarrage : on charge les données depuis le serveur AVANT d'afficher

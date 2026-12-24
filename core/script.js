@@ -310,6 +310,7 @@ const ICO = {
   bulb:     '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>',
   backspace:'<path d="M21 5H9l-6 7 6 7h12z"/><path d="M17 9l-6 6M11 9l6 6"/>',
   plus:     '<path d="M12 5v14M5 12h14"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   image:    '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>',
   grid:     '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   store:    '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 12.5V21h14v-8.5"/><path d="M10 21v-5h4v5"/>',
@@ -317,6 +318,8 @@ const ICO = {
 function ico(n){
   return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]||""}</svg>`;
 }
+// couleur d'un jeton CSS (pour les graphiques dessinés en canvas, qui suivent ainsi le thème)
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function hydrateIcons(root=document){ root.querySelectorAll("i.ic[data-ic]").forEach(el=>{ el.outerHTML = ico(el.dataset.ic); }); }
 hydrateIcons();
 
@@ -1685,7 +1688,7 @@ function drawMeasureChart(hi){
   const y = v => padT + h - (v/max)*h;
   s.x = x; s.inv = px => nd<=1 ? 0 : (px - padL) * (nd-1) / w;
 
-  ctx.strokeStyle="#eef1f4"; ctx.lineWidth=1;
+  ctx.strokeStyle=cssv("--line"); ctx.lineWidth=1;
   ctx.fillStyle="#7a8a99"; ctx.textAlign="right"; ctx.textBaseline="middle";
   for(let g=0; g<=4; g++){
     const v = max*g/4;
@@ -1705,21 +1708,21 @@ function drawMeasureChart(hi){
   const pi = s.proj.findIndex(v=>v!==null);
   if(pi>=0){
     let last = pi; s.proj.forEach((v,i)=>{ if(v!==null) last = i; });
-    ctx.setLineDash([6,5]); ctx.strokeStyle="#141414"; ctx.globalAlpha=.55; ctx.lineWidth=2;
+    ctx.setLineDash([6,5]); ctx.strokeStyle=cssv("--ink"); ctx.globalAlpha=.55; ctx.lineWidth=2;
     ctx.beginPath(); ctx.moveTo(x(pi),y(s.proj[pi])); ctx.lineTo(x(last),y(s.proj[last])); ctx.stroke();
     ctx.setLineDash([]); ctx.globalAlpha=1;
   }
   // réalisé
   const lastI = s.ti>=0 ? s.ti : nd-1;
   const grad = ctx.createLinearGradient(0,padT,0,padT+h);
-  grad.addColorStop(0,"#14141422"); grad.addColorStop(1,"#14141400");
+  grad.addColorStop(0,cssv("--ink")+"22"); grad.addColorStop(1,cssv("--ink")+"00");
   ctx.beginPath(); ctx.moveTo(x(0), y(s.cum[0]));
   for(let i=1;i<=lastI;i++) ctx.lineTo(x(i), y(s.cum[i]));
   ctx.lineTo(x(lastI), padT+h); ctx.lineTo(x(0), padT+h); ctx.closePath(); ctx.fillStyle=grad; ctx.fill();
   ctx.beginPath(); ctx.moveTo(x(0), y(s.cum[0]));
   for(let i=1;i<=lastI;i++) ctx.lineTo(x(i), y(s.cum[i]));
-  ctx.strokeStyle="#141414"; ctx.lineWidth=2; ctx.lineJoin="round"; ctx.lineCap="round"; ctx.stroke();
-  const dot = (i,v)=>{ ctx.beginPath(); ctx.arc(x(i),y(v),4.5,0,Math.PI*2); ctx.fillStyle="#141414"; ctx.fill(); ctx.strokeStyle="#fff"; ctx.lineWidth=2; ctx.stroke(); };
+  ctx.strokeStyle=cssv("--ink"); ctx.lineWidth=2; ctx.lineJoin="round"; ctx.lineCap="round"; ctx.stroke();
+  const dot = (i,v)=>{ ctx.beginPath(); ctx.arc(x(i),y(v),4.5,0,Math.PI*2); ctx.fillStyle=cssv("--ink"); ctx.fill(); ctx.strokeStyle=cssv("--card"); ctx.lineWidth=2; ctx.stroke(); };
   const hv = hi===undefined ? null : (s.cum[hi]!==null ? s.cum[hi] : s.proj[hi]);
   if(hv!==null && hv!==undefined){
     ctx.strokeStyle="#cfd8e0"; ctx.lineWidth=1;
@@ -2072,8 +2075,8 @@ function drawDonut(entries){
   ctx.clearRect(0,0,W,W);
   const total=entries.reduce((a,e)=>a+e[1],0);
   if(!total){
-    ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fillStyle="#eef1f4";ctx.fill();
-    ctx.beginPath();ctx.arc(cx,cy,ir,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();
+    ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fillStyle=cssv("--line");ctx.fill();
+    ctx.beginPath();ctx.arc(cx,cy,ir,0,Math.PI*2);ctx.fillStyle=cssv("--card");ctx.fill();
     return;
   }
   let a=-Math.PI/2;
@@ -2083,8 +2086,8 @@ function drawDonut(entries){
     ctx.fillStyle=catById(id).color;ctx.fill();
     a+=slice;
   });
-  ctx.beginPath();ctx.arc(cx,cy,ir,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();
-  ctx.fillStyle="#16202a";ctx.font="bold 15px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.beginPath();ctx.arc(cx,cy,ir,0,Math.PI*2);ctx.fillStyle=cssv("--card");ctx.fill();
+  ctx.fillStyle=cssv("--ink");ctx.font="bold 15px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
   ctx.fillText(fmt(total),cx,cy-7);
   ctx.fillStyle="#7a8a99";ctx.font="10px sans-serif";ctx.fillText("FCFA",cx,cy+9);
 }
@@ -2350,7 +2353,7 @@ function drawLineChart(s){
   const y = v => padT + h - (v/max)*h;
 
   // grille + graduations
-  ctx.strokeStyle="#eef1f4"; ctx.lineWidth=1;
+  ctx.strokeStyle=cssv("--line"); ctx.lineWidth=1;
   ctx.fillStyle="#7a8a99"; ctx.font="10px sans-serif"; ctx.textAlign="right"; ctx.textBaseline="middle";
   for(let g=0; g<=3; g++){
     const gy = padT + h - (g/3)*h;
@@ -2377,7 +2380,7 @@ function drawLineChart(s){
     if(n<=13){
       vals.forEach((v,i)=>{
         ctx.beginPath(); ctx.arc(x(i),y(v),3.2,0,Math.PI*2);
-        ctx.fillStyle="#fff"; ctx.fill();
+        ctx.fillStyle=cssv("--card"); ctx.fill();
         ctx.strokeStyle=color; ctx.lineWidth=2; ctx.stroke();
       });
     }
@@ -2789,7 +2792,7 @@ let toastT;
 function toast(msg){
   let el=$("#toast");
   if(!el){ el=document.createElement("div"); el.id="toast";
-    el.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#16202a;color:#fff;padding:11px 18px;border-radius:999px;font-size:14px;font-weight:700;z-index:80;box-shadow:0 8px 20px rgba(0,0,0,.25);opacity:0;transition:opacity .2s, bottom .2s;";
+    el.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#16202a;color:#fff;padding:11px 18px;border-radius:999px;font-size:14px;font-weight:700;z-index:99;box-shadow:0 8px 20px rgba(0,0,0,.25);opacity:0;transition:opacity .2s, bottom .2s;";
     document.body.appendChild(el); }
   el.textContent=msg; el.style.opacity="1"; el.style.bottom="100px";
   clearTimeout(toastT); toastT=setTimeout(()=>{el.style.opacity="0";el.style.bottom="90px";},1700);
@@ -3619,6 +3622,50 @@ $("#visFile").addEventListener("change", async e=>{
   renderVision();
   toast(ok===files.length ? `Added to your vision board` : ok ? `${ok} added, ${files.length-ok} failed` : "Couldn't add the image — check your connection");
 });
+
+/* ============================================================
+   RÉGLAGES (bouton ⚙️ de l'écran de choix des apps)
+   Thème : "light" | "dark" | "auto" (suit le téléphone). Gardé sur cet appareil (localStorage),
+   appliqué avant l'affichage par le petit script du <head>.
+============================================================ */
+const THEME_KEY = "monbudget_theme";
+function getThemePref(){ try{ return localStorage.getItem(THEME_KEY) || "light"; }catch(e){ return "light"; } }
+function applyTheme(){
+  const m = getThemePref();
+  const dark = m==="dark" || (m==="auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  const meta = document.querySelector('meta[name="theme-color"]'); if(meta) meta.setAttribute("content", dark ? "#000000" : "#f2f2f2");
+}
+function setThemePref(m){
+  try{ localStorage.setItem(THEME_KEY, m); }catch(e){}
+  applyTheme();
+  if(S) renderAll();   // graphiques redessinés aux nouvelles couleurs
+}
+if(window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", ()=>{ if(getThemePref()==="auto"){ applyTheme(); if(S) renderAll(); } });
+applyTheme();
+
+function openSettings(){
+  const m = getThemePref(), hasPin = !!(S && S.pin && S.pin.length);
+  const opt = (k, label) => `<button type="button" class="th-opt${m===k?" on":""}" data-th="${k}">
+      <span class="th-prev ${k}"><i></i><i></i><i></i></span>${label}</button>`;
+  openSheet(`
+    <h3>${ico("settings")} Settings</h3>
+    <label class="fld">Theme</label>
+    <div class="th-opts">${opt("light","Light")}${opt("dark","Dark")}${opt("auto","Auto")}</div>
+    <div class="small" style="margin-top:8px;">Auto follows your phone's light / dark mode. Saved on this device.</div>
+    <div class="set-row">
+      <div><b>PIN code</b><div class="small">${hasPin ? "Asked every time you open the app." : "Off — anyone with your phone can open the app."}</div></div>
+      <button class="btn sm${hasPin?" ghost":""}" id="setPin">${hasPin ? "Change" : "Turn on"}</button>
+    </div>
+    ${hasPin ? `<div style="text-align:right;"><button class="danger-link" id="setPinOff">Turn off PIN</button></div>` : ""}`);
+  $$(".th-opt").forEach(b=>b.addEventListener("click", ()=>{
+    setThemePref(b.dataset.th);
+    $$(".th-opt").forEach(x=>x.classList.toggle("on", x===b));
+  }));
+  $("#setPin").addEventListener("click", ()=>{ closeSheet(); showLock("create"); });
+  if(hasPin) $("#setPinOff").addEventListener("click", ()=>{ S.pin = ""; save(); closeSheet(); toast("PIN turned off"); });
+}
+$("#lnSettings").addEventListener("click", openSettings);
 
 // Démarrage : on charge les données depuis le serveur AVANT d'afficher
 (async function init(){

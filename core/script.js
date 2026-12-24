@@ -3122,11 +3122,25 @@ function bizActionsHTML(b){
       <span class="rt-t" data-act="edittask">${escapeHtml(t.text)}${t.due ? `<span class="biz-due${late?" late":""}">${ico("calendar")} ${t.due===today?"Today":fmtDate(t.due+"T00:00:00")}${late?" · late":""}</span>` : ""}</span>
     </div>`;
   };
+  // sections (dans l'ordre d'apparition), avec leur avancement
+  const groups = [];
+  b.tasks.forEach(t=>{ const g = t.group||""; if(g && !groups.includes(g)) groups.push(g); });
+  const loose = todo.filter(t=>!t.group);
+  const sect = groups.map(g=>{
+    const all = b.tasks.filter(t=>t.group===g), open = todo.filter(t=>t.group===g);
+    if(!open.length) return "";
+    return `<div class="biz-gh"><span>${escapeHtml(g)}</span><span class="cnt">${all.length-open.length}/${all.length} done</span></div>${open.map(row).join("")}`;
+  }).join("");
+  const nDone = b.tasks.length - todo.length;
+  const prog = b.tasks.length ? `<div class="biz-prog"><div class="biz-prog-t"><b>${nDone}/${b.tasks.length}</b> actions done</div>
+      <div class="biz-prog-bar"><i style="width:${Math.round(nDone*100/b.tasks.length)}%"></i></div></div>` : "";
   return `<div class="card">
+    ${prog}
     <div class="biz-add"><input id="bizTaskIn" placeholder="New action, e.g. Find a supplier" autocomplete="off" />
       <button data-act="addtask" aria-label="Add action">${ico("plus")}</button></div>
+    <button class="biz-paste" data-act="pastetasks">${ico("note")} Paste a list of actions</button>
     ${b.tasks.length ? "" : `<div class="empty">List everything you need to do for this business. Tap an action to add a due date.</div>`}
-    ${todo.map(row).join("")}
+    ${loose.map(row).join("")}${sect}
     ${b.tasks.length && !todo.length ? `<div class="empty" style="padding:14px 0 6px;">All actions done!</div>` : ""}
     ${done.length ? `<button class="rt-gh${bizShowDone?"":" closed"}" data-act="showdone"><span class="car">▼</span>Done (${done.length})</button>${bizShowDone ? done.map(row).join("") : ""}` : ""}
   </div>`;
@@ -3174,6 +3188,7 @@ $("#bizScroll").addEventListener("click", e=>{
     case "editbiz":  return openBizSheet(b.id);
     case "in": case "out": return openBizEntrySheet(b, a.dataset.act);
     case "addtask":  return addBizTask(b);
+    case "pastetasks": return openBizPasteSheet(b);
     case "showdone": bizShowDone = !bizShowDone; return renderBiz();
     case "tick": {
       const t = b.tasks.find(x=>x.id===a.closest("[data-task]").dataset.task);
@@ -3277,6 +3292,9 @@ function openBizTaskSheet(b, taskId){
     <h3>${ico("edit")} Edit action</h3>
     <label class="fld">Action</label>
     <input id="btText" value="${escapeHtml(t.text)}" />
+    <label class="fld">Section (optional)</label>
+    <input id="btGroup" value="${escapeHtml(t.group||"")}" list="btGroups" placeholder="e.g. Market study" autocomplete="off" />
+    <datalist id="btGroups">${[...new Set(b.tasks.map(x=>x.group).filter(Boolean))].map(g=>`<option value="${escapeHtml(g)}">`).join("")}</datalist>
     <label class="fld">Due date (optional)</label>
     <input id="btDue" type="date" value="${t.due||""}" />
     <div style="height:14px;"></div>
@@ -3286,12 +3304,66 @@ function openBizTaskSheet(b, taskId){
   $("#btSave").addEventListener("click",()=>{
     const text = $("#btText").value.trim();
     if(!text){ shake($("#btText")); return; }
-    t.text = text; t.due = $("#btDue").value;
+    t.text = text; t.due = $("#btDue").value; t.group = $("#btGroup").value.trim();
     save(); closeSheet(); toast("Action saved"); renderBiz();
   });
   $("#btDel").addEventListener("click",()=>{
     b.tasks = b.tasks.filter(x=>x.id!==taskId);
     save(); closeSheet(); toast("Action deleted"); renderBiz();
+  });
+}
+
+/* ----- Coller une liste d'actions (sections + cases à cocher) ----- */
+function parseActionList(txt){
+  const lines = String(txt||"").replace(/\r/g,"").split("\n").map(l=>l.replace(/\t/g," ").trim()).filter(Boolean);
+  const BOX = /^(?:[-*•–]\s*)?\[\s*([xX✓✔]?)\s*\]\s*(.+)$/;   // [ ] action / [x] action
+  const BUL = /^[-*•–▪◦]\s+(.+)$/;                               // - action
+  const NUM = /^\d{1,3}\s*[.)]\s*(.+)$/;                          // 1. Section
+  const PROG = /^\d+\s*\/\s*\d+(\s|$)/;                           // 0/5 terminées, 0/53 actions
+  const marked = lines.some(l=>BOX.test(l) || BUL.test(l));
+  const out = []; let group = "";
+  for(const l of lines){
+    if(PROG.test(l)) continue;
+    let m;
+    if((m = l.match(BOX))){ out.push({text:m[2].trim(), done:!!m[1], group}); continue; }
+    if(marked && (m = l.match(BUL))){ out.push({text:m[1].trim(), done:false, group}); continue; }
+    if(!marked){ const t = (l.match(NUM)||l.match(BUL)||[null,l])[1].trim(); if(t) out.push({text:t, done:false, group:""}); continue; }
+    // ligne sans case dans une liste avec cases : c'est un titre de section
+    group = (l.match(NUM) ? l.match(NUM)[1] : l).replace(/:\s*$/,"").trim().slice(0,60);
+  }
+  return out.filter(t=>t.text).map(t=>({...t, text:t.text.slice(0,200)}));
+}
+function openBizPasteSheet(b){
+  openSheet(`
+    <h3>${ico("note")} Paste a list</h3>
+    <div class="small" style="margin-bottom:8px;">Paste your plan. Lines with <b>[ ]</b> (or - ) become actions, the other lines (e.g. « 1. Market study ») become sections. <b>[x]</b> = already done.</div>
+    <textarea id="bpTxt" class="pl-ta biz-paste-ta" placeholder="1. Market study&#10;[ ] Visit 5 competitors&#10;[ ] Note their prices&#10;&#10;2. Suppliers&#10;[ ] Find 3 suppliers"></textarea>
+    <div id="bpPrev" class="biz-paste-prev"></div>
+    <button class="btn" id="bpGo" disabled>Add the actions</button>
+  `);
+  const ta = $("#bpTxt");
+  const have = new Set(b.tasks.map(t=>(t.group||"")+"\u0000"+t.text.toLowerCase()));
+  const calc = () => {
+    const items = parseActionList(ta.value);
+    const fresh = items.filter(t=>!have.has(t.group+"\u0000"+t.text.toLowerCase()));
+    const gs = [...new Set(fresh.map(t=>t.group).filter(Boolean))];
+    const skip = items.length - fresh.length;
+    $("#bpPrev").innerHTML = items.length && !fresh.length ? `All these actions are already in the list.`
+      : items.length
+      ? `<b>${fresh.length}</b> action${fresh.length>1?"s":""}${gs.length?` in <b>${gs.length}</b> section${gs.length>1?"s":""}`:""}${skip?` · ${skip} already in the list (skipped)`:""}
+         ${gs.length ? `<div class="biz-paste-gs">${gs.map(g=>`<span>${escapeHtml(g)} · ${fresh.filter(t=>t.group===g).length}</span>`).join("")}</div>` : ""}`
+      : `<span class="muted">Nothing recognised yet.</span>`;
+    $("#bpGo").disabled = !fresh.length;
+    $("#bpGo").textContent = fresh.length ? `Add ${fresh.length} action${fresh.length>1?"s":""}` : "Add the actions";
+    return fresh;
+  };
+  ta.addEventListener("input", calc); calc();
+  setTimeout(()=>ta.focus(), 50);
+  $("#bpGo").addEventListener("click", ()=>{
+    const fresh = calc(); if(!fresh.length) return;
+    const d = todayISO();
+    fresh.forEach(t=>b.tasks.push({id:uid(), text:t.text, group:t.group, due:"", done:t.done, doneAt:t.done?d:"", createdAt:d}));
+    save(); closeSheet(); toast(`${fresh.length} action${fresh.length>1?"s":""} added`); renderBiz();
   });
 }
 

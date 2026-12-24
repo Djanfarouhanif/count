@@ -49,6 +49,7 @@ function freshState(){
     notes: [],         // post-it {id, text (1re ligne = titre), color, pinned, createdAt, updatedAt}
     routines: [],      // routines {id, title, icon, slot:"matin"|"jour"|"soir", days:[0..6], createdAt}
     routineLog: {},    // routines cochées par jour {"YYYY-MM-DD": [ids]}
+    businesses: [],    // 2e app « My Business » : {id, name, icon, desc, start, status, notes, tasks:[], entries:[]}
     plans: [],         // objectifs perso {id, title, why, measure:{target, unit} | null, logs:[{id, date, amount}], createdAt, doneAt}
                        //   measure = null -> objectif simple, sans suivi des heures : on le marque atteint à la main
                        //   (ex : 5000 h ; chaque jour on ajoute son temps, la date de fin est prévue d'après le rythme)
@@ -87,6 +88,11 @@ function normalize(s){
     slot: ["matin","jour","soir"].includes(r.slot) ? r.slot : "matin",
     days: Array.isArray(r.days) && r.days.length ? r.days.map(Number) : [0,1,2,3,4,5,6]}));
   s.routineLog = s.routineLog && typeof s.routineLog==="object" && !Array.isArray(s.routineLog) ? s.routineLog : {};
+  s.businesses = (s.businesses || []).map(b=>({...b,
+    status: ["active","paused","closed"].includes(b.status) ? b.status : "active",
+    notes: b.notes || "",
+    tasks: Array.isArray(b.tasks) ? b.tasks : [],
+    entries: (Array.isArray(b.entries) ? b.entries : []).map(e=>({...e, type: e.type==="in" ? "in" : "out", amount: Number(e.amount)||0}))}));
   s.plans.forEach(p=>{
     delete p.due;   // plus de date limite : la fin vient de la prévision
     p.measure = p.measure && Number(p.measure.target)>0
@@ -273,6 +279,8 @@ const ICO = {
   bulb:     '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>',
   backspace:'<path d="M21 5H9l-6 7 6 7h12z"/><path d="M17 9l-6 6M11 9l6 6"/>',
   plus:     '<path d="M12 5v14M5 12h14"/>',
+  grid:     '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  store:    '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 12.5V21h14v-8.5"/><path d="M10 21v-5h4v5"/>',
 };
 function ico(n){
   return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]||""}</svg>`;
@@ -2767,6 +2775,7 @@ function renderAll(){
   renderHistory();
   renderDebts();
   renderStats();
+  if($("#biz").style.display==="block") renderBiz();   // 2e app ouverte : on la redessine aussi
 }
 /* ============================================================
    VERROUILLAGE PAR CODE (pavé 0-9)
@@ -2836,8 +2845,9 @@ function submitPin(){
 function unlockApp(){
   $("#lock").style.display = "none";
   renderAll();
+  showLauncher();   // après le code : on choisit l'application
 }
-$("#lockSkip").addEventListener("click",()=>{ $("#lock").style.display="none"; renderAll(); });
+$("#lockSkip").addEventListener("click",()=>{ $("#lock").style.display="none"; renderAll(); showLauncher(); });
 
 /* ----- Montants masqués (carte noire de l'accueil + salaire mensuel + réserve de sécurité) : l'œil demande le code -----
    Un seul état pour les deux : taper le code une fois montre tout, l'œil barré remasque tout.
@@ -2906,6 +2916,293 @@ $("#lockBtn").addEventListener("click",()=>{
   $("#secChange").addEventListener("click",()=>{ closeSheet(); showLock("create"); });
   if(has) $("#secOff").addEventListener("click",()=>{ S.pin=""; save(); closeSheet(); toast("PIN turned off"); });
 });
+
+/* ============================================================
+   LANCEUR D'APPLICATIONS + « MY BUSINESS » (2e application)
+   Après le code (ou « Skip »), on choisit l'app : My Budget (l'app d'origine) ou My Business.
+   Un business = {id, name, icon, desc, start:"YYYY-MM-DD", status:"active"|"paused"|"closed", notes, createdAt,
+     tasks:[{id, text, due:"YYYY-MM-DD"|"", done, doneAt, createdAt}],
+     entries:[{id, type:"in"|"out", amount, label, date:"YYYY-MM-DD", createdAt}]}
+   L'argent d'un business est suivi à part : il ne touche pas au budget personnel.
+============================================================ */
+function showLauncher(){
+  closeSheet();
+  $("#biz").style.display = "none";
+  const n = (S.businesses||[]).filter(b=>b.status!=="closed").length;
+  $("#lnBizSub").textContent = n ? `${n} business${n>1?"es":""} in progress` : "Actions and money for each business";
+  $("#launcher").style.display = "flex";
+}
+function openApp(app){
+  $("#launcher").style.display = "none";
+  if(app==="biz"){ bizView = "list"; $("#biz").style.display = "block"; $("#biz").scrollTop = 0; renderBiz(); }
+  else { $("#biz").style.display = "none"; renderAll(); }
+}
+$$("#launcher [data-app]").forEach(b=>b.addEventListener("click",()=>openApp(b.dataset.app)));
+$("#appsBtn").addEventListener("click", showLauncher);
+
+const BIZ_STATUS = {active:"Active", paused:"Paused", closed:"Closed"};
+let bizView = "list", bizId = null, bizTab = "actions", bizMoneyF = "all", bizShowDone = false;
+const bizOf = id => (S.businesses||[]).find(b=>b.id===id);
+const bizSum = (b, type, ym) => b.entries.filter(e=>e.type===type && (!ym || e.date.slice(0,7)===ym)).reduce((a,e)=>a+e.amount,0);
+const bizProfit = (b, ym) => bizSum(b,"in",ym) - bizSum(b,"out",ym);
+const signed = v => (v>0?"+":v<0?"−":"") + fmt(Math.abs(v));
+
+function bizHero(title, earned, spent, extra){
+  const p = earned - spent;
+  return `<div class="hero biz-hero">
+    <div class="label">${title}</div>
+    <div class="big num" style="color:${p<0?"#ffb4ab":"#fff"}">${signed(p)} FCFA</div>
+    <div class="row">
+      <div class="pill"><div class="k">Earned</div><div class="v num">${fmt(earned)}</div></div>
+      <div class="pill"><div class="k">Spent</div><div class="v num">${fmt(spent)}</div></div>
+    </div>${extra||""}
+  </div>`;
+}
+function renderBiz(){
+  if(!S) return;
+  const b = bizView==="detail" ? bizOf(bizId) : null;
+  if(bizView==="detail" && !b) bizView = "list";
+  $("#bizScroll").innerHTML = bizView==="list" ? bizListHTML() : bizDetailHTML(b);
+  if(bizView==="detail") bindBizDetail(b);
+}
+function bizListHTML(){
+  const list = (S.businesses||[]).slice().sort((a,b)=> (a.status==="closed")-(b.status==="closed") || (b.createdAt||"").localeCompare(a.createdAt||""));
+  const earned = list.reduce((a,b)=>a+bizSum(b,"in"),0), spent = list.reduce((a,b)=>a+bizSum(b,"out"),0);
+  const active = list.filter(b=>b.status==="active").length;
+  return `<header class="top biz-top">
+      <div class="biz-top-l">
+        <button class="iconbtn" data-act="apps" aria-label="Apps" title="Apps">${ico("grid")}</button>
+        <div><h1>My Business</h1><div class="sub">${list.length ? `${active} active business${active!==1?"es":""}` : "Launch and follow your businesses"}</div></div>
+      </div>
+      <button class="iconbtn evadd" data-act="newbiz" aria-label="New business" title="New business">${ico("plus")}</button>
+    </header>
+    <div class="biz-pad">
+      ${list.length ? bizHero(`${ico("store")} Total profit (all businesses)`, earned, spent) : ""}
+      ${list.length ? list.map(bizCard).join("")
+        : `<div class="card"><div class="empty">No business yet.<br>Tap ＋ to add your first one, then list its actions and record the money you spend and earn.</div></div>`}
+      <div style="height:24px;"></div>
+    </div>`;
+}
+function bizCard(b){
+  const p = bizProfit(b), done = b.tasks.filter(t=>t.done).length;
+  const pct = b.tasks.length ? Math.round(done*100/b.tasks.length) : 0;
+  return `<div class="card biz-card${b.status==="closed"?" off":""}" data-open="${b.id}">
+    <div class="biz-ch">
+      <div class="biz-av">${b.icon ? escapeHtml(b.icon) : ico("store")}</div>
+      <div class="biz-cm"><div class="biz-name">${escapeHtml(b.name)}</div>
+        <div class="small">${b.start ? `Started ${fmtDate(b.start+"T00:00:00")}` : "Start date not set"}</div></div>
+      <span class="badge biz-st ${b.status}">${BIZ_STATUS[b.status]}</span>
+    </div>
+    <div class="biz-cf">
+      <div><div class="k">Profit</div><div class="v num" style="color:${p<0?"var(--red)":p>0?"var(--green)":"var(--ink)"}">${signed(p)}</div></div>
+      <div><div class="k">Actions</div><div class="v">${b.tasks.length ? `${done}/${b.tasks.length} done` : "—"}</div></div>
+    </div>
+    ${b.tasks.length ? `<div class="bar biz-bar"><span style="width:${pct}%"></span></div>` : ""}
+  </div>`;
+}
+function bizDetailHTML(b){
+  const pm = bizProfit(b, nowYM());
+  const head = `<header class="top biz-top">
+      <div class="biz-top-l">
+        <button class="backbtn" data-act="back" aria-label="Back to my businesses">‹</button>
+        <div style="min-width:0;"><h1 class="biz-h1">${b.icon?escapeHtml(b.icon)+" ":""}${escapeHtml(b.name)}</h1>
+          <div class="sub">${b.desc ? escapeHtml(b.desc) : BIZ_STATUS[b.status]}</div></div>
+      </div>
+      <button class="iconbtn" data-act="editbiz" aria-label="Edit business" title="Edit business">${ico("edit")}</button>
+    </header>`;
+  const hero = bizHero("Profit since the start", bizSum(b,"in"), bizSum(b,"out"),
+    `<div class="biz-month">This month: <b>${signed(pm)} FCFA</b></div>`);
+  const tab = (k,l) => `<button data-t="${k}" class="${bizTab===k?"on":""}">${l}</button>`;
+  const panel = bizTab==="actions" ? bizActionsHTML(b) : bizTab==="money" ? bizMoneyHTML(b)
+    : `<div class="card"><textarea class="pl-ta biz-notes" id="bizNotes" placeholder="Ideas, suppliers, contacts, prices…">${escapeHtml(b.notes||"")}</textarea>
+        <div class="small" style="margin-top:6px;">Saved automatically.</div></div>`;
+  return head + `<div class="biz-pad">${hero}
+    <div class="quick">
+      <button class="qbtn income" data-act="in">＋ Earned</button>
+      <button class="qbtn expense" data-act="out">－ Spent</button>
+    </div>
+    <div class="seg" id="bizSeg">${tab("actions","Actions")}${tab("money","Money")}${tab("notes","Notes")}</div>
+    ${panel}<div style="height:24px;"></div></div>`;
+}
+function bizActionsHTML(b){
+  const today = todayDate();
+  const todo = b.tasks.filter(t=>!t.done).sort((x,y)=>(x.due||"9999").localeCompare(y.due||"9999") || (x.createdAt||"").localeCompare(y.createdAt||""));
+  const done = b.tasks.filter(t=>t.done).sort((x,y)=>(y.doneAt||"").localeCompare(x.doneAt||""));
+  const row = t => {
+    const late = !t.done && t.due && t.due < today;
+    return `<div class="rt-item biz-task${t.done?" done":""}" data-task="${t.id}">
+      <span class="rt-box" data-act="tick" role="checkbox" aria-checked="${t.done}" tabindex="0">${t.done?"✓":""}</span>
+      <span class="rt-t" data-act="edittask">${escapeHtml(t.text)}${t.due ? `<span class="biz-due${late?" late":""}">${ico("calendar")} ${t.due===today?"Today":fmtDate(t.due+"T00:00:00")}${late?" · late":""}</span>` : ""}</span>
+    </div>`;
+  };
+  return `<div class="card">
+    <div class="biz-add"><input id="bizTaskIn" placeholder="New action, e.g. Find a supplier" autocomplete="off" />
+      <button data-act="addtask" aria-label="Add action">${ico("plus")}</button></div>
+    ${b.tasks.length ? "" : `<div class="empty">List everything you need to do for this business. Tap an action to add a due date.</div>`}
+    ${todo.map(row).join("")}
+    ${b.tasks.length && !todo.length ? `<div class="empty" style="padding:14px 0 6px;">All actions done!</div>` : ""}
+    ${done.length ? `<button class="rt-gh${bizShowDone?"":" closed"}" data-act="showdone"><span class="car">▼</span>Done (${done.length})</button>${bizShowDone ? done.map(row).join("") : ""}` : ""}
+  </div>`;
+}
+function bizMoneyHTML(b){
+  const list = b.entries.filter(e=>bizMoneyF==="all" || e.type===bizMoneyF)
+    .sort((x,y)=>y.date.localeCompare(x.date) || (y.createdAt||"").localeCompare(x.createdAt||""));
+  const chip = (k,l) => `<button data-f="${k}" class="${bizMoneyF===k?"on":""}">${l}</button>`;
+  return `<div class="seg evseg" id="bizMoneyF">${chip("all","All")}${chip("in","Earned")}${chip("out","Spent")}</div>
+    <div class="card">${list.length ? list.map(e=>`<div class="tx${e.type==="in"?" in":""}" data-entry="${e.id}">
+        <div class="av ${e.type==="in"?"av-in":"av-out"}">${ico(e.type==="in"?"in":"out")}</div>
+        <div class="meta"><div class="t">${escapeHtml(e.label || (e.type==="in"?"Money earned":"Money spent"))}</div><div class="s">${fmtDate(e.date+"T00:00:00")}</div></div>
+        <div class="val num">${e.type==="in"?"+":"−"}${fmt(e.amount)}</div>
+      </div>`).join("")
+      : `<div class="empty">${bizMoneyF==="all" ? "No money recorded yet.<br>Use ＋ Earned and － Spent above." : "Nothing here yet."}</div>`}</div>`;
+}
+function bindBizDetail(b){
+  $$("#bizSeg button").forEach(x=>x.addEventListener("click",()=>{ bizTab = x.dataset.t; renderBiz(); }));
+  $$("#bizMoneyF button").forEach(x=>x.addEventListener("click",()=>{ bizMoneyF = x.dataset.f; renderBiz(); }));
+  const inp = $("#bizTaskIn");
+  if(inp) inp.addEventListener("keydown", e=>{ if(e.key==="Enter") addBizTask(b); });
+  const notes = $("#bizNotes");
+  if(notes){ let tm; notes.addEventListener("input", ()=>{ b.notes = notes.value; clearTimeout(tm); tm = setTimeout(save, 600); }); }
+}
+function addBizTask(b){
+  const inp = $("#bizTaskIn"), text = inp.value.trim();
+  if(!text){ shake(inp); return; }
+  b.tasks.push({id:uid(), text, due:"", done:false, doneAt:"", createdAt:todayISO()});
+  save(); renderBiz();
+  const n = $("#bizTaskIn"); if(n) n.focus();
+}
+// un seul écouteur pour tout l'écran (il est redessiné à chaque changement)
+$("#bizScroll").addEventListener("click", e=>{
+  const a = e.target.closest("[data-act],[data-open],[data-entry]"); if(!a) return;
+  if(a.dataset.open){
+    bizView = "detail"; bizId = a.dataset.open; bizTab = "actions"; bizMoneyF = "all"; bizShowDone = false;
+    $("#biz").scrollTop = 0; return renderBiz();
+  }
+  const b = bizOf(bizId);
+  if(a.dataset.entry) return openBizEntrySheet(b, null, a.dataset.entry);
+  switch(a.dataset.act){
+    case "apps":     return showLauncher();
+    case "newbiz":   return openBizSheet();
+    case "back":     bizView = "list"; $("#biz").scrollTop = 0; return renderBiz();
+    case "editbiz":  return openBizSheet(b.id);
+    case "in": case "out": return openBizEntrySheet(b, a.dataset.act);
+    case "addtask":  return addBizTask(b);
+    case "showdone": bizShowDone = !bizShowDone; return renderBiz();
+    case "tick": {
+      const t = b.tasks.find(x=>x.id===a.closest("[data-task]").dataset.task);
+      t.done = !t.done; t.doneAt = t.done ? todayISO() : "";
+      save(); renderBiz();
+      if(t.done && b.tasks.every(x=>x.done)) toast("All actions done for this business!");
+      return;
+    }
+    case "edittask": return openBizTaskSheet(b, a.closest("[data-task]").dataset.task);
+  }
+});
+
+function openBizSheet(id){
+  const isNew = !id, b = id ? bizOf(id) : {name:"", icon:"", desc:"", start:todayDate(), status:"active"};
+  if(!b) return;
+  let status = b.status;
+  openSheet(`
+    <h3>${isNew ? ico("store")+" New business" : "Edit business"}</h3>
+    <label class="fld">Name</label>
+    <div class="rt-titlerow">
+      <input id="bzIcon" value="${escapeHtml(b.icon||"")}" placeholder="🏪" maxlength="4" aria-label="Emoji (optional)" />
+      <input id="bzName" value="${escapeHtml(b.name)}" placeholder="e.g. Juice stand" />
+    </div>
+    <label class="fld">Goal / description (optional)</label>
+    <input id="bzDesc" value="${escapeHtml(b.desc||"")}" placeholder="e.g. Sell fresh juice at the market" />
+    <label class="fld">Start date</label>
+    <input id="bzStart" type="date" value="${b.start||""}" />
+    <label class="fld">Status</label>
+    <div class="seg" id="bzStatus">${Object.entries(BIZ_STATUS).map(([k,l])=>`<button type="button" data-s="${k}">${l}</button>`).join("")}</div>
+    <button class="btn" id="bzSave">Save</button>
+    ${isNew ? "" : `<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="bzDel">${ico("trash")} Delete this business</button></div>`}
+  `);
+  const paint = ()=>$$("#bzStatus button").forEach(x=>x.classList.toggle("on", x.dataset.s===status));
+  paint();
+  $$("#bzStatus button").forEach(x=>x.addEventListener("click",()=>{ status = x.dataset.s; paint(); }));
+  if(isNew) setTimeout(()=>{ const n = $("#bzName"); if(n) n.focus(); },120);
+  $("#bzSave").addEventListener("click",()=>{
+    const name = $("#bzName").value.trim();
+    if(!name){ shake($("#bzName")); return; }
+    const vals = {name, icon:$("#bzIcon").value.trim(), desc:$("#bzDesc").value.trim(), start:$("#bzStart").value, status};
+    if(isNew){
+      const nb = {id:uid(), ...vals, notes:"", tasks:[], entries:[], createdAt:todayISO()};
+      S.businesses.push(nb); bizView = "detail"; bizId = nb.id; bizTab = "actions";
+    } else Object.assign(b, vals);
+    save(); closeSheet(); toast(isNew ? "Business created" : "Business saved"); renderBiz();
+  });
+  if(!isNew) $("#bzDel").addEventListener("click",()=>{
+    openSheet(`
+      <h3>${ico("trash")} Delete "${escapeHtml(b.name)}"?</h3>
+      <div class="small">Its actions, money records and notes will be deleted. This can't be undone.</div>
+      <div style="height:14px;"></div>
+      <button class="btn" id="bzDelOk" style="background:var(--red);">Delete</button>
+      <div style="height:8px;"></div>
+      <button class="btn ghost" id="bzDelNo">Cancel</button>`);
+    $("#bzDelNo").addEventListener("click", ()=>openBizSheet(id));
+    $("#bzDelOk").addEventListener("click", ()=>{
+      S.businesses = S.businesses.filter(x=>x.id!==id); bizView = "list";
+      save(); closeSheet(); toast("Business deleted"); renderBiz();
+    });
+  });
+}
+function openBizEntrySheet(b, type, entryId){
+  const e = entryId ? b.entries.find(x=>x.id===entryId) : {type, amount:0, label:"", date:todayDate()};
+  if(!e) return;
+  const isNew = !entryId, isIn = e.type==="in";
+  openSheet(`
+    <h3>${ico(isIn?"in":"out")} ${isNew ? (isIn?"Money earned":"Money spent") : (isIn?"Edit money earned":"Edit money spent")}</h3>
+    <div class="small">${escapeHtml(b.name)} — kept separate from your personal budget.</div>
+    <label class="fld">Amount (FCFA)</label>
+    <input id="beAmt" inputmode="numeric" value="${e.amount?fmt(e.amount):""}" placeholder="0" />
+    <label class="fld">${isIn ? "From what? (optional)" : "For what? (optional)"}</label>
+    <input id="beLabel" value="${escapeHtml(e.label||"")}" placeholder="${isIn ? "e.g. Sales of the day" : "e.g. Stock, transport, rent"}" />
+    <label class="fld">Date</label>
+    <input id="beDate" type="date" value="${e.date}" />
+    <div style="height:14px;"></div>
+    <button class="btn" id="beSave">Save</button>
+    ${isNew ? "" : `<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="beDel">${ico("trash")} Delete this entry</button></div>`}
+  `);
+  $("#beAmt").addEventListener("input", ev=>{ const d = ev.target.value.replace(/\D/g,""); ev.target.value = d ? fmt(d) : ""; });
+  if(isNew) setTimeout(()=>{ const a = $("#beAmt"); if(a) a.focus(); },120);
+  $("#beSave").addEventListener("click",()=>{
+    const amount = Number($("#beAmt").value.replace(/\D/g,"")) || 0;
+    if(!(amount>0)){ shake($("#beAmt")); return; }
+    const vals = {amount, label:$("#beLabel").value.trim(), date:$("#beDate").value || todayDate()};
+    if(isNew) b.entries.push({id:uid(), type:e.type, ...vals, createdAt:todayISO()});
+    else Object.assign(e, vals);
+    save(); closeSheet(); toast(isNew ? (isIn ? "Money earned added" : "Money spent added") : "Entry saved"); renderBiz();
+  });
+  if(!isNew) $("#beDel").addEventListener("click",()=>{
+    b.entries = b.entries.filter(x=>x.id!==entryId);
+    save(); closeSheet(); toast("Entry deleted"); renderBiz();
+  });
+}
+function openBizTaskSheet(b, taskId){
+  const t = b.tasks.find(x=>x.id===taskId); if(!t) return;
+  openSheet(`
+    <h3>${ico("edit")} Edit action</h3>
+    <label class="fld">Action</label>
+    <input id="btText" value="${escapeHtml(t.text)}" />
+    <label class="fld">Due date (optional)</label>
+    <input id="btDue" type="date" value="${t.due||""}" />
+    <div style="height:14px;"></div>
+    <button class="btn" id="btSave">Save</button>
+    <div style="text-align:center;margin-top:12px;"><button class="danger-link" id="btDel">${ico("trash")} Delete this action</button></div>
+  `);
+  $("#btSave").addEventListener("click",()=>{
+    const text = $("#btText").value.trim();
+    if(!text){ shake($("#btText")); return; }
+    t.text = text; t.due = $("#btDue").value;
+    save(); closeSheet(); toast("Action saved"); renderBiz();
+  });
+  $("#btDel").addEventListener("click",()=>{
+    b.tasks = b.tasks.filter(x=>x.id!==taskId);
+    save(); closeSheet(); toast("Action deleted"); renderBiz();
+  });
+}
 
 // Démarrage : on charge les données depuis le serveur AVANT d'afficher
 (async function init(){

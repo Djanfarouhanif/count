@@ -41,7 +41,10 @@ const SEED = {
   goals: [],
   events: [],
   plans: [],
-  notes: []
+  notes: [],
+  routines: [],
+  routineLog: {},
+  businesses: []
 };
 
 function ensureData() {

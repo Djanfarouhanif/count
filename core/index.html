@@ -34,6 +34,7 @@
       <div><h1 id="greet">My Budget</h1><div class="sub" id="monthLabel"></div></div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
         <div style="display:flex;gap:8px;align-items:center;">
+          <button id="appsBtn" class="iconbtn" aria-label="Apps" title="Apps"><i class="ic" data-ic="grid"></i></button>
           <button id="statsBtn" class="iconbtn" aria-label="Statistics" title="Statistics"><i class="ic" data-ic="chart"></i></button>
           <button id="editSolde" class="iconbtn" aria-label="Adjust total money" title="Adjust total money"><i class="ic" data-ic="edit"></i></button>
           <button id="exportBtn" class="iconbtn" aria-label="Export my data" title="Export my data"><i class="ic" data-ic="download"></i></button>
@@ -376,6 +377,26 @@
     <button data-tab="add" class="add" aria-label="Add"><span class="plus"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span class="tlabel">Add</span></button>
   </nav>
 </div>
+
+<!-- LANCEUR D'APPLICATIONS (après le code) -->
+<div id="launcher" class="launcher" style="display:none;">
+  <div class="ln-inner">
+    <div class="ln-hello"><h1>Welcome back</h1><div class="sub">Which app do you want to open?</div></div>
+    <button class="ln-app" data-app="budget">
+      <span class="ln-ic"><i class="ic" data-ic="wallet"></i></span>
+      <span class="ln-t"><b>My Budget</b><small>Income, expenses, savings, goals and routine</small></span>
+      <span class="ln-go">›</span>
+    </button>
+    <button class="ln-app" data-app="biz">
+      <span class="ln-ic"><i class="ic" data-ic="store"></i></span>
+      <span class="ln-t"><b>My Business</b><small id="lnBizSub">Actions and money for each business</small></span>
+      <span class="ln-go">›</span>
+    </button>
+  </div>
+</div>
+
+<!-- MY BUSINESS (2e application) : tout l'écran est dessiné par renderBiz() -->
+<div id="biz" class="bizapp" style="display:none;"><div id="bizScroll"></div></div>
 
 <!-- generic sheet -->
 <div class="sheet-bg" id="sheetBg"></div>

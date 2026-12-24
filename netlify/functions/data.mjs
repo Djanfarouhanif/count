@@ -28,7 +28,10 @@ const SEED = {
   goals: [],
   events: [],
   plans: [],
-  notes: []
+  notes: [],
+  routines: [],
+  routineLog: {},
+  businesses: []
 };
 
 export default async (req) => {

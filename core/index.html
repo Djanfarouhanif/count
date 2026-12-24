@@ -393,12 +393,22 @@
       <span class="ln-t"><b>My Business</b><small id="lnBizSub">Actions and money for each business</small></span>
       <span class="ln-go">›</span>
     </button>
+    <button class="ln-app" data-app="vision">
+      <span class="ln-ic"><i class="ic" data-ic="image"></i></span>
+      <span class="ln-t"><b>Vision Board</b><small id="lnVisSub">The life you're building, in pictures</small></span>
+      <span class="ln-go">›</span>
+    </button>
     </div>
   </div>
 </div>
 
 <!-- MY BUSINESS (2e application) : tout l'écran est dessiné par renderBiz() -->
 <div id="biz" class="bizapp" style="display:none;"><div id="bizScroll"></div><nav class="tabbar" id="bizNav"></nav></div>
+
+<!-- VISION BOARD (3e application) : écran dessiné par renderVision(), visionneuse plein écran -->
+<div id="vis" class="bizapp" style="display:none;"><div id="visScroll"></div></div>
+<div id="visViewer" class="vis-viewer" style="display:none;"></div>
+<input type="file" id="visFile" accept="image/*" multiple hidden />
 
 <!-- generic sheet -->
 <div class="sheet-bg" id="sheetBg"></div>

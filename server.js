@@ -14,6 +14,7 @@ const path = require("path");
 const ROOT       = __dirname;
 const STATIC_DIR = path.join(ROOT, "core");
 const DATA_FILE  = path.join(ROOT, "data.json");
+const UPLOAD_DIR = path.join(ROOT, "vision-uploads");   // photos ajoutées au Vision Board
 const PORT       = process.env.PORT || 3000;
 
 /* Données initiales si data.json n'existe pas encore (1er lancement).
@@ -103,6 +104,32 @@ const server = http.createServer((req, res) => {
       });
       return;
     }
+    return sendJson(res, 405, { error: "méthode non autorisée" });
+  }
+
+  /* ---------- API : /api/vision?id=…  (photos du Vision Board) ---------- */
+  if (url === "/api/vision") {
+    const id = new URL(req.url, "http://localhost").searchParams.get("id") || "";
+    if (!/^[a-z0-9]{4,40}$/i.test(id)) return sendJson(res, 400, { error: "id invalide" });
+    const file = path.join(UPLOAD_DIR, id + ".jpg");
+    if (req.method === "GET") {
+      fs.readFile(file, (err, buf) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=31536000, immutable" });
+        res.end(buf);
+      });
+      return;
+    }
+    if (req.method === "PUT") {
+      const chunks = []; let size = 0;
+      req.on("data", c => { size += c.length; if (size > 5_000_000) req.destroy(); else chunks.push(c); });
+      req.on("end", () => {
+        fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+        fs.writeFile(file, Buffer.concat(chunks), err => err ? sendJson(res, 500, { error: "écriture impossible" }) : sendJson(res, 200, { ok: true }));
+      });
+      return;
+    }
+    if (req.method === "DELETE") { fs.unlink(file, () => sendJson(res, 200, { ok: true })); return; }
     return sendJson(res, 405, { error: "méthode non autorisée" });
   }
 

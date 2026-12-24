@@ -49,6 +49,7 @@ function freshState(){
     notes: [],         // post-it {id, text (1re ligne = titre), color, pinned, createdAt, updatedAt}
     routines: [],      // routines {id, title, icon, slot:"matin"|"jour"|"soir", days:[0..6], createdAt}
     routineLog: {},    // routines cochées par jour {"YYYY-MM-DD": [ids]}
+    vision: {statement:"", seeded:false, items:[]},   // 3e app « Vision Board »
     businesses: [],    // 2e app « My Business » : {id, name, icon, desc, start, status, notes, tasks:[], entries:[]}
     plans: [],         // objectifs perso {id, title, why, measure:{target, unit} | null, logs:[{id, date, amount}], createdAt, doneAt}
                        //   measure = null -> objectif simple, sans suivi des heures : on le marque atteint à la main
@@ -60,6 +61,8 @@ let S = null;            // rempli au démarrage par load()
 let dataLoaded = false;  // true si les données ont bien été chargées depuis le serveur
 let needsSave = false;   // true si normalize a fait une migration à persister
 
+// images de départ du Vision Board (core/vision/), avec leurs dimensions pour une mosaïque stable
+const VISION_DEFAULT = [["v01.jpg",402,604],["v02.jpg",750,1000],["v03.jpg",736,981],["v04.jpg",667,1000],["v05.jpg",467,350],["v06.jpg",532,1000],["v07.jpg",736,920],["v08.jpg",563,1000],["v09.jpg",563,1000],["v10.jpg",736,981],["v11.jpg",480,800],["v12.jpg",563,1000],["v13.jpg",736,981],["v14.jpg",750,1000],["v15.jpg",563,1000],["v16.jpg",563,1000],["v17.jpg",480,800],["v18.jpg",562,1000],["v19.jpg",736,981],["v20.jpg",562,1000],["v21.jpg",651,1000],["v22.jpg",667,1000],["v23.jpg",714,1000],["v24.jpg",562,1000],["v25.jpg",667,1000],["v26.jpg",648,1000],["v27.jpg",736,552],["v28.jpg",562,1000],["v29.jpg",563,1000],["v30.jpg",735,974],["v31.jpg",562,1000],["v32.jpg",736,914],["v33.jpg",1000,1000]];
 // catégorie des dépenses venues de My Business (créée seulement s'il y a des écritures)
 const BIZ_CAT = {id:"business", name:"Business", icon:"🏪", color:"#141414", bucket:"besoins", limit:0};
 const bizMirrorNote = (b, e) => b.name + (e.label ? " · " + e.label : "");
@@ -145,6 +148,14 @@ function normalize(s){
     needsSave = true;
   });
   delete s.revenu;
+  // Vision Board : on ajoute une seule fois les images de départ (une image retirée ne revient pas)
+  s.vision = s.vision && typeof s.vision==="object" && !Array.isArray(s.vision) ? s.vision : {};
+  s.vision.statement = s.vision.statement || "";
+  s.vision.items = Array.isArray(s.vision.items) ? s.vision.items.filter(i=>i && i.src) : [];
+  if(!s.vision.seeded){
+    s.vision.items = s.vision.items.concat(VISION_DEFAULT.map(([f,w,h],n)=>({id:"d"+String(n+1).padStart(2,"0"), src:"vision/"+f, w, h, caption:"", cat:"", createdAt:""})));
+    s.vision.seeded = true; needsSave = true;
+  }
   // argent des business reflété dans le budget : dépense -> S.tx (catégorie « Business »), gain -> S.income.
   // Chaque miroir porte bizEntryId. On recrée ceux qui manquent et on retire ceux dont l'écriture n'existe plus.
   const live = new Map();
@@ -299,6 +310,7 @@ const ICO = {
   bulb:     '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>',
   backspace:'<path d="M21 5H9l-6 7 6 7h12z"/><path d="M17 9l-6 6M11 9l6 6"/>',
   plus:     '<path d="M12 5v14M5 12h14"/>',
+  image:    '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>',
   grid:     '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   store:    '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 12.5V21h14v-8.5"/><path d="M10 21v-5h4v5"/>',
 };
@@ -2797,7 +2809,8 @@ function renderAll(){
   renderHistory();
   renderDebts();
   renderStats();
-  if($("#biz").style.display==="flex") renderBiz();   // 2e app ouverte : on la redessine aussi
+  if($("#biz").style.display==="flex") renderBiz();
+  if($("#vis").style.display==="flex") renderVision();   // 2e app ouverte : on la redessine aussi
 }
 /* ============================================================
    VERROUILLAGE PAR CODE (pavé 0-9)
@@ -2950,12 +2963,16 @@ $("#lockBtn").addEventListener("click",()=>{
 function showLauncher(){
   closeSheet();
   $("#biz").style.display = "none";
+  if(typeof closeViewer==="function") closeViewer();
+  $("#vis").style.display = "none";
+  $("#lnVisSub").textContent = S.vision && S.vision.items.length ? `${S.vision.items.length} images` : "The life you're building, in pictures";
   const n = (S.businesses||[]).filter(b=>b.status!=="closed").length;
   $("#lnBizSub").textContent = n ? `${n} business${n>1?"es":""} in progress` : "Actions and money for each business";
   $("#launcher").style.display = "flex";
 }
 function openApp(app){
-  $("#launcher").style.display = "none";
+  if(app==="vision") return openVision();
+  $("#launcher").style.display = "none"; $("#vis").style.display = "none";
   if(app==="biz"){ bizView = "list"; $("#biz").style.display = "flex"; bizNav = "home"; $("#bizScroll").scrollTop = 0; renderBiz(); }
   else { $("#biz").style.display = "none"; renderAll(); }
 }
@@ -3429,6 +3446,179 @@ function bindBizNavViews(){
   chips("bzHistB", v=>bizHistB=v); chips("bzHistT", v=>bizHistT=v);
   $$("#bizScroll [data-hentry]").forEach(r=>r.addEventListener("click",()=>openBizEntrySheet(bizOf(r.dataset.hbiz), null, r.dataset.hentry)));
 }
+
+/* ============================================================
+   VISION BOARD (3e application)
+   S.vision = {statement, seeded, items:[{id, src, w, h, caption, cat, createdAt}]}
+   - images de départ : fichiers statiques core/vision/vNN.jpg (copiés depuis le dossier « vision »)
+   - images ajoutées : réduites dans le téléphone puis envoyées à /api/vision?id=… (stockées à part,
+     pour ne pas alourdir la synchronisation du budget) ; l'élément garde seulement leur adresse.
+============================================================ */
+let visCat = "all", visList = [], visIdx = 0, visTimer = null;
+function openVision(){
+  $("#launcher").style.display = "none"; $("#biz").style.display = "none";
+  $("#vis").style.display = "flex"; $("#visScroll").scrollTop = 0; renderVision();
+}
+function renderVision(){
+  if(!S) return;
+  const v = S.vision, cats = [...new Set(v.items.map(i=>i.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  if(visCat!=="all" && !cats.includes(visCat)) visCat = "all";
+  const list = v.items.filter(i=>visCat==="all" || i.cat===visCat);
+  $("#visScroll").innerHTML = `<header class="top biz-top">
+      <div class="biz-top-l">
+        <button class="iconbtn" data-act="apps" aria-label="Apps" title="Apps">${ico("grid")}</button>
+        <div><h1>Vision Board</h1><div class="sub">${v.items.length} image${v.items.length!==1?"s":""} — keep your eyes on it</div></div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        ${list.length ? `<button class="iconbtn" data-act="play" aria-label="Slideshow" title="Slideshow">${ico("play")}</button>` : ""}
+        <button class="iconbtn evadd" data-act="add" aria-label="Add images" title="Add images">${ico("plus")}</button>
+      </div>
+    </header>
+    <div class="biz-pad">
+      <div class="vis-statement${v.statement?"":" empty"}" data-act="statement">${v.statement ? `“${escapeHtml(v.statement)}”` : "Tap to write your vision in one sentence…"}</div>
+      ${cats.length ? bizChips("visCats", visCat, [["all","All"], ...cats.map(c=>[c, escapeHtml(c)])]) : ""}
+      ${list.length ? `<div class="vis-grid">${list.map(i=>`<figure class="vis-item" data-vid="${i.id}">
+          <img src="${escapeHtml(i.src)}" alt="${escapeHtml(i.caption||"Vision")}" loading="lazy"${i.w?` width="${i.w}" height="${i.h}"`:""} />
+          ${i.caption ? `<figcaption>${escapeHtml(i.caption)}</figcaption>` : ""}</figure>`).join("")}</div>`
+        : `<div class="card"><div class="empty">Your board is empty.<br>Tap ＋ to add pictures of the life you want.</div></div>`}
+      <div style="height:24px;"></div>
+    </div>`;
+  $$("#visCats button").forEach(x=>x.addEventListener("click",()=>{ visCat = x.dataset.v; renderVision(); }));
+}
+$("#visScroll").addEventListener("click", e=>{
+  const fig = e.target.closest("[data-vid]");
+  if(fig) return openViewer(fig.dataset.vid, false);
+  const a = e.target.closest("[data-act]"); if(!a) return;
+  if(a.dataset.act==="apps") return showLauncher();
+  if(a.dataset.act==="add") return $("#visFile").click();
+  if(a.dataset.act==="play"){ const first = currentVisList()[0]; if(first) openViewer(first.id, true); return; }
+  if(a.dataset.act==="statement") return openVisionStatement();
+});
+const currentVisList = () => S.vision.items.filter(i=>visCat==="all" || i.cat===visCat);
+
+/* ----- visionneuse plein écran (flèches, glisser, diaporama) ----- */
+function openViewer(id, play){
+  visList = currentVisList(); visIdx = Math.max(0, visList.findIndex(i=>i.id===id));
+  $("#visViewer").style.display = "flex";
+  if(play) startVisPlay(); else paintViewer();
+}
+function closeViewer(){ stopVisPlay(); $("#visViewer").style.display = "none"; }
+function paintViewer(){
+  const i = visList[visIdx]; if(!i) return closeViewer();
+  $("#visViewer").innerHTML = `
+    <div class="vv-top"><span>${visIdx+1} / ${visList.length}</span>
+      <div><button data-vv="play" aria-label="${visTimer?"Pause":"Slideshow"}">${ico(visTimer?"pause":"play")}</button>
+        <button data-vv="edit" aria-label="Edit">${ico("edit")}</button>
+        <button data-vv="close" aria-label="Close">×</button></div></div>
+    <div class="vv-stage" id="vvStage">
+      ${visList.length>1 ? `<button class="vv-nav prev" data-vv="prev" aria-label="Previous">‹</button>` : ""}
+      <img src="${escapeHtml(i.src)}" alt="${escapeHtml(i.caption||"Vision")}" />
+      ${visList.length>1 ? `<button class="vv-nav next" data-vv="next" aria-label="Next">›</button>` : ""}
+    </div>
+    <div class="vv-cap">${escapeHtml(i.caption||"")}${i.cat ? `<span class="vv-cat">${escapeHtml(i.cat)}</span>` : ""}</div>`;
+}
+const visStep = d => { if(!visList.length) return; visIdx = (visIdx + d + visList.length) % visList.length; paintViewer(); };
+function startVisPlay(){ stopVisPlay(); visTimer = setInterval(()=>visStep(1), 4000); paintViewer(); }
+function stopVisPlay(){ if(visTimer){ clearInterval(visTimer); visTimer = null; } }
+$("#visViewer").addEventListener("click", e=>{
+  const b = e.target.closest("[data-vv]"); if(!b) return;
+  const k = b.dataset.vv;
+  if(k==="close") return closeViewer();
+  if(k==="prev"){ stopVisPlay(); return visStep(-1); }
+  if(k==="next"){ stopVisPlay(); return visStep(1); }
+  if(k==="play"){ visTimer ? (stopVisPlay(), paintViewer()) : startVisPlay(); return; }
+  if(k==="edit"){ stopVisPlay(); paintViewer(); return openVisionItemSheet(visList[visIdx].id); }
+});
+let vvX = null;
+$("#visViewer").addEventListener("touchstart", e=>{ vvX = e.touches[0].clientX; }, {passive:true});
+$("#visViewer").addEventListener("touchend", e=>{
+  if(vvX===null) return; const dx = e.changedTouches[0].clientX - vvX; vvX = null;
+  if(Math.abs(dx) > 45){ stopVisPlay(); visStep(dx<0 ? 1 : -1); }
+});
+document.addEventListener("keydown", e=>{
+  if($("#visViewer").style.display!=="flex" || $("#sheet").style.display==="block") return;
+  if(e.key==="ArrowRight"){ stopVisPlay(); visStep(1); }
+  else if(e.key==="ArrowLeft"){ stopVisPlay(); visStep(-1); }
+  else if(e.key==="Escape") closeViewer();
+});
+
+/* ----- fiches : phrase de vision, légende / catégorie / suppression d'une image ----- */
+function openVisionStatement(){
+  openSheet(`
+    <h3>${ico("image")} My vision</h3>
+    <div class="small">One sentence that sums up the life you're building. It stays at the top of your board.</div>
+    <label class="fld">My vision</label>
+    <textarea id="vsText" class="pl-ta" style="min-height:110px;" placeholder="e.g. Free, healthy, surrounded by the people I love, building my own company.">${escapeHtml(S.vision.statement||"")}</textarea>
+    <div style="height:14px;"></div>
+    <button class="btn" id="vsSave">Save</button>`);
+  $("#vsSave").addEventListener("click", ()=>{ S.vision.statement = $("#vsText").value.trim(); save(); closeSheet(); renderVision(); });
+}
+function openVisionItemSheet(id){
+  const it = S.vision.items.find(x=>x.id===id); if(!it) return;
+  const cats = [...new Set(S.vision.items.map(i=>i.cat).filter(Boolean))].sort();
+  openSheet(`
+    <h3>${ico("edit")} Edit image</h3>
+    <img class="vs-thumb" src="${escapeHtml(it.src)}" alt="" />
+    <label class="fld">Caption (optional)</label>
+    <input id="viCap" value="${escapeHtml(it.caption||"")}" placeholder="e.g. My future office" />
+    <label class="fld">Category (optional)</label>
+    <input id="viCat" value="${escapeHtml(it.cat||"")}" placeholder="e.g. Lifestyle, Business, Love" list="viCats" autocomplete="off" />
+    <datalist id="viCats">${cats.map(c=>`<option value="${escapeHtml(c)}">`).join("")}</datalist>
+    ${cats.length ? `<div class="vi-cats">${cats.map(c=>`<button type="button" data-c="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}</div>` : ""}
+    <div style="height:14px;"></div>
+    <button class="btn" id="viSave">Save</button>
+    <div style="text-align:center;margin-top:12px;"><button class="danger-link" id="viDel">${ico("trash")} Remove from my board</button></div>`);
+  $$(".vi-cats button").forEach(b=>b.addEventListener("click",()=>{ $("#viCat").value = b.dataset.c; }));
+  $("#viSave").addEventListener("click", ()=>{
+    it.caption = $("#viCap").value.trim(); it.cat = $("#viCat").value.trim();
+    save(); closeSheet(); renderVision();
+    if($("#visViewer").style.display==="flex") paintViewer();
+  });
+  $("#viDel").addEventListener("click", ()=>{
+    S.vision.items = S.vision.items.filter(x=>x.id!==id);
+    if(it.src.startsWith("/api/vision")) fetch(it.src, {method:"DELETE"}).catch(()=>{});   // photo ajoutée : on libère la place
+    save(); closeSheet(); toast("Image removed"); renderVision();
+    if($("#visViewer").style.display==="flex"){
+      visList = visList.filter(x=>x.id!==id); visIdx = Math.min(visIdx, visList.length-1);
+      visList.length ? paintViewer() : closeViewer();
+    }
+  });
+}
+
+/* ----- ajout de photos : réduites dans le téléphone (1200 px, JPEG) puis envoyées au serveur ----- */
+function shrinkImage(file, max, q){
+  return new Promise((res, rej)=>{
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = ()=>{
+      const k = Math.min(1, max/Math.max(img.width, img.height));
+      const w = Math.round(img.width*k), h = Math.round(img.height*k);
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      c.getContext("2d").drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+      c.toBlob(b=> b ? res({blob:b, w, h}) : rej(new Error("encode")), "image/jpeg", q);
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); rej(new Error("read")); };
+    img.src = url;
+  });
+}
+$("#visFile").addEventListener("change", async e=>{
+  const files = [...e.target.files]; e.target.value = "";
+  if(!files.length) return;
+  toast(`Adding ${files.length} image${files.length>1?"s":""}…`);
+  let ok = 0;
+  for(const f of files){
+    try{
+      const {blob, w, h} = await shrinkImage(f, 1200, .82);
+      const id = uid().replace(/[^a-z0-9]/gi,"");
+      const r = await fetch("/api/vision?id="+id, {method:"PUT", headers:{"Content-Type":"image/jpeg"}, body:blob});
+      if(!r.ok) throw new Error("upload");
+      S.vision.items.unshift({id, src:"/api/vision?id="+id, w, h, caption:"", cat: visCat!=="all" ? visCat : "", createdAt:todayISO()});
+      ok++;
+    }catch(_){ /* image suivante */ }
+  }
+  if(ok) save();
+  renderVision();
+  toast(ok===files.length ? `Added to your vision board` : ok ? `${ok} added, ${files.length-ok} failed` : "Couldn't add the image — check your connection");
+});
 
 // Démarrage : on charge les données depuis le serveur AVANT d'afficher
 (async function init(){

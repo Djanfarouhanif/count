@@ -152,6 +152,7 @@ function normalize(s){
   s.vision = s.vision && typeof s.vision==="object" && !Array.isArray(s.vision) ? s.vision : {};
   s.vision.statement = s.vision.statement || "";
   s.vision.items = Array.isArray(s.vision.items) ? s.vision.items.filter(i=>i && i.src) : [];
+  s.vision.goals = Array.isArray(s.vision.goals) ? s.vision.goals.filter(g=>g && g.text) : [];
   if(!s.vision.seeded){
     s.vision.items = s.vision.items.concat(VISION_DEFAULT.map(([f,w,h],n)=>({id:"d"+String(n+1).padStart(2,"0"), src:"vision/"+f, w, h, caption:"", cat:"", createdAt:""})));
     s.vision.seeded = true; needsSave = true;
@@ -3524,18 +3525,38 @@ function bindBizNavViews(){
 
 /* ============================================================
    VISION BOARD (3e application)
-   S.vision = {statement, seeded, items:[{id, src, w, h, caption, cat, createdAt}]}
+   S.vision = {statement, seeded, items:[{id, src, w, h, caption, cat, createdAt}],
+               goals:[{id, year, text, area, why, done, doneAt, createdAt}]}   ← objectifs de l'année
    - images de départ : fichiers statiques core/vision/vNN.jpg (copiés depuis le dossier « vision »)
    - images ajoutées : réduites dans le téléphone puis envoyées à /api/vision?id=… (stockées à part,
      pour ne pas alourdir la synchronisation du budget) ; l'élément garde seulement leur adresse.
 ============================================================ */
-let visCat = "all", visList = [], visIdx = 0, visTimer = null;
+let visCat = "all", visList = [], visIdx = 0, visTimer = null, visNav = "board";
+// en décembre on prépare déjà l'année suivante
+const ygDefaultYear = () => { const d = new Date(); return d.getFullYear() + (d.getMonth()===11 ? 1 : 0); };
+let visYear = ygDefaultYear();
 function openVision(){
   $("#launcher").style.display = "none"; $("#biz").style.display = "none";
   $("#vis").style.display = "flex"; $("#visScroll").scrollTop = 0; renderVision();
 }
+function renderVisNav(){
+  const ic = { board:'<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="2"/>',
+               goals:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>' };
+  const svg = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic[k]}</svg>`;
+  const b = (k,l) => `<button data-vnav="${k}" class="${visNav===k?"on":""}"><span class="ti">${svg(k)}</span><span>${l}</span></button>`;
+  $("#visNav").innerHTML = `<div class="tabpill">${b("board","Board")}${b("goals","Goals "+visYear)}</div>
+    <button class="add" data-vnav="add" aria-label="${visNav==="goals"?"Add a goal":"Add images"}"><span class="plus">${ico("plus").replace('class="ic"','class="ic" style="width:26px;height:26px"')}</span></button>`;
+}
+$("#visNav").addEventListener("click", e=>{
+  const x = e.target.closest("[data-vnav]"); if(!x) return;
+  const k = x.dataset.vnav;
+  if(k==="add") return visNav==="goals" ? openYearGoalSheet() : $("#visFile").click();
+  visNav = k; $("#visScroll").scrollTop = 0; renderVision();
+});
 function renderVision(){
   if(!S) return;
+  renderVisNav();
+  if(visNav==="goals") return renderYearGoals();
   const v = S.vision, cats = [...new Set(v.items.map(i=>i.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   if(visCat!=="all" && !cats.includes(visCat)) visCat = "all";
   const list = v.items.filter(i=>visCat==="all" || i.cat===visCat);
@@ -3546,11 +3567,12 @@ function renderVision(){
       </div>
       <div style="display:flex;gap:8px;">
         ${list.length ? `<button class="iconbtn" data-act="play" aria-label="Slideshow" title="Slideshow">${ico("play")}</button>` : ""}
-        <button class="iconbtn evadd" data-act="add" aria-label="Add images" title="Add images">${ico("plus")}</button>
       </div>
     </header>
     <div class="biz-pad">
       <div class="vis-statement${v.statement?"":" empty"}" data-act="statement">${v.statement ? `“${escapeHtml(v.statement)}”` : "Tap to write your vision in one sentence…"}</div>
+      ${(()=>{ const gs = v.goals.filter(g=>g.year===visYear), d = gs.filter(g=>g.done).length;
+        return `<button class="yg-teaser" data-act="goals">${ico("target")}<span><b>My goals for ${visYear}</b><small>${gs.length ? `${d}/${gs.length} reached` : "Not set yet — define them"}</small></span><span class="yg-go">›</span></button>`; })()}
       ${cats.length ? bizChips("visCats", visCat, [["all","All"], ...cats.map(c=>[c, escapeHtml(c)])]) : ""}
       ${list.length ? `<div class="vis-grid">${list.map(i=>`<figure class="vis-item" data-vid="${i.id}">
           <img src="${escapeHtml(i.src)}" alt="${escapeHtml(i.caption||"Vision")}" loading="lazy"${i.w?` width="${i.w}" height="${i.h}"`:""} />
@@ -3568,7 +3590,110 @@ $("#visScroll").addEventListener("click", e=>{
   if(a.dataset.act==="add") return $("#visFile").click();
   if(a.dataset.act==="play"){ const first = currentVisList()[0]; if(first) openViewer(first.id, true); return; }
   if(a.dataset.act==="statement") return openVisionStatement();
+  if(a.dataset.act==="goals"){ visNav = "goals"; $("#visScroll").scrollTop = 0; return renderVision(); }
+  const gid = a.closest("[data-gid]") ? a.closest("[data-gid]").dataset.gid : null;
+  switch(a.dataset.act){
+    case "ygprev": visYear--; return renderVision();
+    case "ygnext": visYear++; return renderVision();
+    case "ygadd":  return openYearGoalSheet(null, a.dataset.area||"");
+    case "ygedit": return openYearGoalSheet(gid);
+    case "ygtick": {
+      const g = S.vision.goals.find(x=>x.id===gid); if(!g) return;
+      g.done = !g.done; g.doneAt = g.done ? todayISO() : "";
+      save(); renderVision();
+      if(g.done) toast(S.vision.goals.filter(x=>x.year===g.year).every(x=>x.done) ? `All your ${g.year} goals are reached!` : "Goal reached — well done!");
+      return;
+    }
+    case "ygcopy": {
+      const prev = S.vision.goals.filter(g=>g.year===visYear-1 && !g.done);
+      const have = new Set(S.vision.goals.filter(g=>g.year===visYear).map(g=>g.text.toLowerCase()));
+      const add = prev.filter(g=>!have.has(g.text.toLowerCase()));
+      add.forEach(g=>S.vision.goals.push({id:uid(), year:visYear, text:g.text, area:g.area||"", why:g.why||"", done:false, doneAt:"", createdAt:todayISO()}));
+      save(); renderVision(); toast(`${add.length} goal${add.length>1?"s":""} carried over`);
+      return;
+    }
+  }
 });
+
+/* ----- Objectifs de l'année ----- */
+const YG_AREAS = ["Health","Money","Business","Career","Family & love","Personal growth","Travel","Home"];
+function renderYearGoals(){
+  const all = S.vision.goals, gs = all.filter(g=>g.year===visYear);
+  const done = gs.filter(g=>g.done).length, now = new Date(), y = now.getFullYear();
+  const dayMs = 864e5, endY = new Date(visYear+1,0,1), startY = new Date(visYear,0,1);
+  const timeTxt = visYear===y ? `${Math.ceil((endY-now)/dayMs)} days left in ${visYear}`
+    : visYear>y ? `Starts in ${Math.ceil((startY-now)/dayMs)} day${Math.ceil((startY-now)/dayMs)>1?"s":""}` : `${visYear} is over`;
+  // regroupés par domaine, dans l'ordre d'apparition
+  const areas = []; gs.forEach(g=>{ const a = g.area||""; if(!areas.includes(a)) areas.push(a); });
+  areas.sort((a,b)=> (a==="") - (b===""));
+  const row = g => `<div class="rt-item biz-task yg-item${g.done?" done":""}" data-gid="${g.id}">
+      <span class="rt-box" data-act="ygtick" role="checkbox" aria-checked="${g.done}" tabindex="0">${g.done?"✓":""}</span>
+      <span class="rt-t" data-act="ygedit">${escapeHtml(g.text)}${g.why ? `<span class="yg-why">${escapeHtml(g.why)}</span>` : ""}</span>
+    </div>`;
+  const sect = areas.map(a=>{
+    const list = gs.filter(g=>(g.area||"")===a).sort((p,q)=>(p.done-q.done));
+    return `<div class="card yg-card"><div class="biz-gh" style="border:0;margin:0;padding-top:0;"><span>${escapeHtml(a||"Other")}</span>
+        <span class="cnt">${list.filter(g=>g.done).length}/${list.length}</span></div>
+      ${list.map(row).join("")}
+      <button class="biz-paste" data-act="ygadd" data-area="${escapeHtml(a)}">${ico("plus")} Add a goal</button></div>`;
+  }).join("");
+  const prevOpen = all.filter(g=>g.year===visYear-1 && !g.done).length;
+  $("#visScroll").innerHTML = `<header class="top biz-top">
+      <div class="biz-top-l">
+        <button class="iconbtn" data-act="apps" aria-label="Apps" title="Apps">${ico("grid")}</button>
+        <div><h1>Goals ${visYear}</h1><div class="sub">What I want to achieve this year</div></div>
+      </div>
+      <div class="yg-year"><button data-act="ygprev" aria-label="Previous year">‹</button><button data-act="ygnext" aria-label="Next year">›</button></div>
+    </header>
+    <div class="biz-pad">
+      <div class="hero yg-hero">
+        <div class="yg-hero-t">${gs.length ? `<b>${done}</b> / ${gs.length} goals reached` : `No goals for ${visYear} yet`}</div>
+        <div class="yg-bar"><i style="width:${gs.length ? Math.round(done*100/gs.length) : 0}%"></i></div>
+        <div class="yg-hero-s">${timeTxt}</div>
+      </div>
+      ${gs.length ? sect : `<div class="card"><div class="empty">Write down what you want to achieve in ${visYear}: health, money, business, family…<br>Tap ＋ to add your first goal.</div>
+        <button class="btn" data-act="ygadd" style="margin-top:6px;">Set my ${visYear} goals</button></div>`}
+      ${prevOpen ? `<button class="biz-paste yg-copy" data-act="ygcopy">${ico("undo")} Carry over ${prevOpen} unreached goal${prevOpen>1?"s":""} from ${visYear-1}</button>` : ""}
+      <div style="height:24px;"></div>
+    </div>`;
+}
+function openYearGoalSheet(id, area){
+  const g = id ? S.vision.goals.find(x=>x.id===id) : null;
+  if(id && !g) return;
+  const used = [...new Set(S.vision.goals.map(x=>x.area).filter(Boolean))];
+  const areas = [...new Set([...used, ...YG_AREAS])];
+  const y = new Date().getFullYear(), years = [...new Set([y-1, y, y+1, y+2, visYear, g ? g.year : visYear])].sort();
+  openSheet(`
+    <h3>${ico("target")} ${g ? "Edit goal" : "New goal"}</h3>
+    <label class="fld">My goal</label>
+    <input id="ygText" value="${escapeHtml(g ? g.text : "")}" placeholder="e.g. Save 1 000 000 FCFA" maxlength="160" />
+    <label class="fld">Area</label>
+    <input id="ygArea" value="${escapeHtml(g ? (g.area||"") : (area||""))}" placeholder="e.g. Money" list="ygAreas" autocomplete="off" maxlength="40" />
+    <datalist id="ygAreas">${areas.map(a=>`<option value="${escapeHtml(a)}">`).join("")}</datalist>
+    <div class="vi-cats">${areas.map(a=>`<button type="button" data-c="${escapeHtml(a)}">${escapeHtml(a)}</button>`).join("")}</div>
+    <label class="fld">Why it matters (optional)</label>
+    <textarea id="ygWhy" class="pl-ta" style="min-height:70px;" placeholder="e.g. To buy my own land">${escapeHtml(g ? (g.why||"") : "")}</textarea>
+    <label class="fld">Year</label>
+    <select id="ygYear">${years.map(v=>`<option value="${v}"${v===(g?g.year:visYear)?" selected":""}>${v}</option>`).join("")}</select>
+    <div style="height:14px;"></div>
+    <button class="btn" id="ygSave">${g ? "Save" : "Add this goal"}</button>
+    ${g ? `<div style="text-align:center;margin-top:12px;"><button class="danger-link" id="ygDel">${ico("trash")} Delete this goal</button></div>` : ""}`);
+  $$(".vi-cats button").forEach(b=>b.addEventListener("click",()=>{ $("#ygArea").value = b.dataset.c; }));
+  setTimeout(()=>{ if(!g) $("#ygText").focus(); }, 50);
+  $("#ygSave").addEventListener("click", ()=>{
+    const text = $("#ygText").value.trim();
+    if(!text){ shake($("#ygText")); return; }
+    const data = {text, area:$("#ygArea").value.trim(), why:$("#ygWhy").value.trim(), year:+$("#ygYear").value};
+    if(g) Object.assign(g, data);
+    else S.vision.goals.push({id:uid(), ...data, done:false, doneAt:"", createdAt:todayISO()});
+    visYear = data.year; visNav = "goals";
+    save(); closeSheet(); toast(g ? "Goal saved" : "Goal added"); renderVision();
+  });
+  if(g) $("#ygDel").addEventListener("click", ()=>{
+    S.vision.goals = S.vision.goals.filter(x=>x.id!==id);
+    save(); closeSheet(); toast("Goal deleted"); renderVision();
+  });
+}
 const currentVisList = () => S.vision.items.filter(i=>visCat==="all" || i.cat===visCat);
 
 /* ----- visionneuse plein écran (flèches, glisser, diaporama) ----- */

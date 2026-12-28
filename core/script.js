@@ -362,7 +362,9 @@ function catById(id){ return S.cats.find(c=>c.id===id) || {name:"Other",icon:"�
 
 function txOfMonth(yms){ return S.tx.filter(t=>txYM(t)===yms); }
 function totalOfMonth(yms){ return txOfMonth(yms).reduce((a,t)=>a+t.amount,0); }
-function incomeOfMonth(yms){ return S.income.filter(i=>i.date.slice(0,7)===yms).reduce((a,i)=>a+i.amount,0); }
+// mois d'un revenu : un salaire reçu en avance compte pour le mois qu'il paie (i.month)
+const incYM = i => (i.auto && i.month) ? i.month : i.date.slice(0,7);
+function incomeOfMonth(yms){ return S.income.filter(i=>incYM(i)===yms).reduce((a,i)=>a+i.amount,0); }
 function savedOfMonth(yms){ return S.savings.filter(s=>s.date.slice(0,7)===yms).reduce((a,s)=>a+s.amount,0); }
 
 /* ----- ARGENT GLOBAL : tout en découle ----- */
@@ -524,7 +526,7 @@ function movements(){
 }
 function incomeRow(i){
   const d = new Date(i.date);
-  const when = `${String(d.getDate()).padStart(2,"0")} ${MONTHS[d.getMonth()].slice(0,3)}${i.auto?" · auto":""}`;
+  const when = `${String(d.getDate()).padStart(2,"0")} ${MONTHS[d.getMonth()].slice(0,3)}${i.early ? ` · ${MONTHS[+i.month.slice(5,7)-1]} salary, received early` : i.auto?" · auto":""}`;
   return `<div class="tx in" data-inid="${i.id}">
     <div class="av av-in">${ico(i.auto?"briefcase":"in")}</div>
     <div class="meta"><div class="t">${escapeHtml(i.note||"Income")}</div><div class="s">${when}</div></div>
@@ -720,6 +722,10 @@ function renderBudget(){
   $("#salaireInfo").textContent = S.salaireMensuel>0
     ? `Credited automatically every month (${credites} month${credites>1?"s":""} credited so far).`
     : "No salary set — tap the button to add it.";
+  const eb = $("#earlySalaire"), nx = nextYM(), early = S.income.find(i=>i.auto && i.month===nx);
+  eb.style.display = S.salaireMensuel>0 ? "" : "none";
+  eb.innerHTML = early ? `${ico("check")} ${MONTHS[+nx.slice(5,7)-1]} salary already received`
+                       : `${ico("zap")} ${MONTHS[+nx.slice(5,7)-1]} salary arrived early?`;
 
   // par catégorie : dépensé ce mois vs limite définie par l'utilisateur
   const byCat = {};
@@ -2017,7 +2023,7 @@ function renderHistory(){
   const txs = txOfMonth(yms);
 
   // historique des revenus du mois (salaire + ponctuels)
-  const incs = S.income.filter(i=>i.date.slice(0,7)===yms).sort((a,b)=>b.date.localeCompare(a.date));
+  const incs = S.income.filter(i=>incYM(i)===yms).sort((a,b)=>b.date.localeCompare(a.date));
   $("#histIncomeTotal").textContent = (moneyShown ? fmt(incs.reduce((a,i)=>a+i.amount,0)) : MASK) + " FCFA";
   $("#incomeList").innerHTML = incs.length ? incs.map(incomeRow).join("") : `<div class="empty">No income this month.</div>`;
   bindIncomeRows("#incomeList");
@@ -2630,6 +2636,48 @@ function openSalarySheet(){
   $("#salSave").addEventListener("click",()=>{
     applySalaire(Number($("#salAmt").value.replace(/\D/g,""))||0);
     save();closeSheet();toast("Salary saved");renderAll();
+  });
+}
+
+/* ----- Salaire arrivé en avance : on crédite tout de suite le salaire du mois suivant.
+   Il compte dans l'argent disponible dès maintenant, et dans le budget du mois qu'il paie ;
+   le 1er de ce mois, il n'est pas crédité une 2e fois (ensureSalary voit qu'il existe). ----- */
+function nextYM(){ const d = new Date(); d.setDate(1); d.setMonth(d.getMonth()+1); return ym(d); }
+$("#earlySalaire").addEventListener("click",()=>{
+  if(!moneyShown) return askPin(()=>{ showMoney(); openEarlySalarySheet(); });
+  openEarlySalarySheet();
+});
+function openEarlySalarySheet(){
+  const nx = nextYM(), mName = MONTHS[+nx.slice(5,7)-1];
+  const got = S.income.find(i=>i.auto && i.month===nx);
+  if(got){
+    openSheet(`
+      <h3>${ico("briefcase")} ${mName} salary</h3>
+      <div class="small">Received early on <b>${fmtDate(got.date)}</b> · <b>${fmtF(got.amount)}</b>.<br>It counts in your ${mName} budget and won't be added again on ${mName} 1st.</div>
+      <div style="height:16px;"></div>
+      <button class="btn ghost" id="esUndo">${ico("undo")} It didn't arrive — undo</button>`);
+    $("#esUndo").addEventListener("click",()=>{
+      S.income = S.income.filter(i=>i.id!==got.id);
+      save(); closeSheet(); toast("Early salary removed"); renderAll();
+    });
+    return;
+  }
+  openSheet(`
+    <h3>${ico("zap")} Salary arrived early</h3>
+    <div class="small">Your ${mName} salary is already on your account? Add it now: it goes into your available money today, counts in your ${mName} budget, and won't be added a second time on ${mName} 1st.</div>
+    <label class="fld">Amount received (FCFA)</label>
+    <input id="esAmt" inputmode="numeric" value="${fmt(S.salaireMensuel)}" />
+    <label class="fld">Received on</label>
+    <input id="esDate" type="date" value="${todayDate()}" max="${todayDate()}" />
+    <div style="height:14px;"></div>
+    <button class="btn" id="esSave">Add my ${mName} salary</button>`);
+  $("#esAmt").addEventListener("input",e=>{const d=e.target.value.replace(/\D/g,"");e.target.value=d?fmt(d):"";});
+  $("#esSave").addEventListener("click",()=>{
+    const amt = Number($("#esAmt").value.replace(/\D/g,""))||0;
+    if(amt<=0){ shake($("#esAmt")); return; }
+    if(S.income.some(i=>i.auto && i.month===nx)){ closeSheet(); return; }
+    S.income.push({id:uid(), amount:amt, note:"Salary", date:dateFromInput($("#esDate").value), auto:true, month:nx, early:true});
+    save(); closeSheet(); toast(`${mName} salary added`); renderAll();
   });
 }
 

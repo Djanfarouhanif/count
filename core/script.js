@@ -1595,10 +1595,11 @@ function planCard(p){
     <div class="small pl-today">${ico("timer")} Today: ${fmtAmt(p,logOn(p,todayKey()))}</div>
     ${(()=>{ const subs = planSubs(p), cur = curSub(p);
       if(!subs.length) return `<button class="pl-addsub" data-act="addsub">${ico("plus")} Add a sub-action (e.g. Shadowing)</button>`;
-      const chip = (id,name) => { const t = subTotal(p,id), td = subOn(p,id,todayKey());
-        return `<button class="pl-chip${cur===id?" on":""}" data-act="pick" data-sub="${id}"><b>${escapeHtml(name)}</b><small>${fmtAmt(p,t)}${td?` · today ${fmtAmt(p,td)}`:""}</small></button>`; };
-      return `<div class="pl-onlbl">Add time to:</div><div class="pl-chips">${subs.map(x=>chip(x.id,x.name)).join("")}${chip("", "General")}
-        <button class="pl-chip add" data-act="addsub" aria-label="Add a sub-action">${ico("plus")}</button></div>`; })()}
+      // liste déroulante : chaque sous-action avec son temps total (et celui du jour)
+      const opt = (id,name) => `<option value="${id}"${cur===id?" selected":""}>${escapeHtml(name)} · ${fmtAmt(p,subTotal(p,id))}</option>`;
+      return `<label class="pl-sel"><span>Add time to</span>
+        <select data-act="subsel" aria-label="Sub-action">${subs.map(x=>opt(x.id,x.name)).join("")}${opt("","General")}
+          <option value="__new">＋ New sub-action…</option></select></label>`; })()}
     <div class="pl-log">${p.measure.unit==="h"
       // en heures : deux cases chiffrées (le clavier du téléphone n'a pas « h » ni « : »)
       ? `<label class="pl-hm"><input data-act="qty" data-part="h" inputmode="numeric" placeholder="0" aria-label="Hours done today" /><span>h</span></label>
@@ -1614,17 +1615,18 @@ $("#plansList").addEventListener("click",e=>{
   if(btn.dataset.act==="edit")  return openPlanSheet(p.id);
   if(btn.dataset.act==="stats") return openPlanStats(p.id);
   if(btn.dataset.act==="addsub") return openSubSheet(p);
-  if(btn.dataset.act==="pick"){   // on change juste la sélection, sans effacer ce qui est tapé
-    planPick[p.id] = btn.dataset.sub;
-    card.querySelectorAll(".pl-chip[data-sub]").forEach(c=>c.classList.toggle("on", c===btn));
-    const f = card.querySelector('[data-act="qty"]'); if(f) f.focus();
-    return;
-  }
   if(btn.dataset.act==="log") logFromCard(p, card);
   if(btn.dataset.act==="toggle" && !hasMeasure(p)){
     p.doneAt = p.doneAt ? "" : todayISO();
     save(); renderPlans(); toast(p.doneAt ? "Goal reached!" : "Goal back in progress");
   }
+});
+// choix de la sous-action dans la liste déroulante (sans effacer ce qui est tapé)
+$("#plansList").addEventListener("change",e=>{
+  const sel = e.target.closest('[data-act="subsel"]'); if(!sel) return;
+  const card = sel.closest(".plan"), p = (S.plans||[]).find(x=>x.id===card.dataset.id); if(!p) return;
+  if(sel.value==="__new"){ sel.value = curSub(p); return openSubSheet(p); }
+  planPick[p.id] = sel.value;
 });
 $("#plansList").addEventListener("keydown",e=>{
   if(e.key!=="Enter" || e.target.dataset.act!=="qty") return;

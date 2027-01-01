@@ -711,4 +711,17 @@
   .lk:active{background:#e8e8e8;}
   .lk.fn{background:transparent;box-shadow:none;font-size:20px;}
   .lock-skip{margin:18px auto 0;background:none;border:0;color:var(--ink);font-weight:500;cursor:pointer;text-decoration:underline;font-family:inherit;}
-
+  /* sous-actions d'un objectif */
+  .pl-onlbl{font-size:12px;color:var(--muted);margin:10px 0 6px;}
+  .pl-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}
+  .pl-chip{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:7px 11px;font-family:inherit;cursor:pointer;text-align:left;}
+  .pl-chip b{font-size:13px;font-weight:600;}
+  .pl-chip small{font-size:11px;color:var(--muted);}
+  .pl-chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
+  .pl-chip.on small{color:var(--on-accent);opacity:.75;}
+  .pl-chip.add{justify-content:center;align-items:center;min-width:42px;color:var(--muted);}
+  .pl-chip.add .ic{width:18px;height:18px;}
+  .pl-addsub{display:flex;align-items:center;gap:6px;border:0;background:none;color:var(--muted);font-family:inherit;font-size:13px;font-weight:500;padding:8px 0;cursor:pointer;}
+  .pl-addsub .ic{width:16px;height:16px;}
+  .pl-subed{display:flex;gap:8px;align-items:center;margin-bottom:8px;}
+  .pl-subed input{flex:1;min-width:0;}

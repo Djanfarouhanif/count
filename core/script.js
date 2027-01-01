@@ -1533,14 +1533,23 @@ function inDays(k){
   if(n<730) return `in ${Math.round(n/30.4)} months`;
   return `in ${(n/365.25).toLocaleString("en-GB",{maximumFractionDigits:1})} years`;
 }
-function addMeasureLog(p, v, date){
+/* sous-actions d'un objectif (ex : Shadowing, Virelangues) : p.subs = [{id, name}]
+   chaque ajout de temps peut porter subId ; le total global reste la somme de tous les ajouts.
+   Le temps sans sous-action est rangé dans « General ». */
+const planSubs  = p => p.subs || [];
+const subTotal  = (p,sid) => (p.logs||[]).filter(l=>(l.subId||"")===sid).reduce((t,l)=>t+l.amount,0);
+const subOn     = (p,sid,k) => (p.logs||[]).filter(l=>(l.subId||"")===sid && l.date===k).reduce((t,l)=>t+l.amount,0);
+const planPick  = {};   // sous-action choisie sur chaque carte (en mémoire)
+const curSub    = p => { const v = planPick[p.id]!==undefined ? planPick[p.id] : (p.lastSub||""); return planSubs(p).some(x=>x.id===v) ? v : ""; };
+function addMeasureLog(p, v, date, subId){
   const was = planDone(p);
   p.logs = p.logs || [];
-  p.logs.push({id:uid(), date, amount:v});
+  p.logs.push(subId ? {id:uid(), date, amount:v, subId} : {id:uid(), date, amount:v});
+  p.lastSub = subId || "";
   p.doneAt = planDone(p) ? (p.doneAt || todayISO()) : "";
   save(); renderPlans();
-  const u = p.measure.unit;
-  toast(!was && planDone(p) ? "Goal reached!" : `+${fmtAmt(p,v)} — total ${fmtAmt(p,measureTotal(p))}`);
+  const sn = subId ? (planSubs(p).find(x=>x.id===subId)||{}).name : "";
+  toast(!was && planDone(p) ? "Goal reached!" : `+${fmtAmt(p,v)}${sn?` on ${sn}`:""} — total ${fmtAmt(p,measureTotal(p))}`);
 }
 
 function renderPlans(){
@@ -1584,6 +1593,12 @@ function planCard(p){
     <div class="prog"><div class="head"><span class="name">${fmtQty(tot)} / ${fmtQty(T)} ${u}</span><span class="vals">${fmtPct(pct)}%</span></div>
       <div class="bar"><span style="width:${pct}%"></span></div></div>
     <div class="small pl-today">${ico("timer")} Today: ${fmtAmt(p,logOn(p,todayKey()))}</div>
+    ${(()=>{ const subs = planSubs(p), cur = curSub(p);
+      if(!subs.length) return `<button class="pl-addsub" data-act="addsub">${ico("plus")} Add a sub-action (e.g. Shadowing)</button>`;
+      const chip = (id,name) => { const t = subTotal(p,id), td = subOn(p,id,todayKey());
+        return `<button class="pl-chip${cur===id?" on":""}" data-act="pick" data-sub="${id}"><b>${escapeHtml(name)}</b><small>${fmtAmt(p,t)}${td?` · today ${fmtAmt(p,td)}`:""}</small></button>`; };
+      return `<div class="pl-onlbl">Add time to:</div><div class="pl-chips">${subs.map(x=>chip(x.id,x.name)).join("")}${chip("", "General")}
+        <button class="pl-chip add" data-act="addsub" aria-label="Add a sub-action">${ico("plus")}</button></div>`; })()}
     <div class="pl-log">${p.measure.unit==="h"
       // en heures : deux cases chiffrées (le clavier du téléphone n'a pas « h » ni « : »)
       ? `<label class="pl-hm"><input data-act="qty" data-part="h" inputmode="numeric" placeholder="0" aria-label="Hours done today" /><span>h</span></label>
@@ -1598,6 +1613,13 @@ $("#plansList").addEventListener("click",e=>{
   const card = btn.closest(".plan"); const p = card && (S.plans||[]).find(x=>x.id===card.dataset.id); if(!p) return;
   if(btn.dataset.act==="edit")  return openPlanSheet(p.id);
   if(btn.dataset.act==="stats") return openPlanStats(p.id);
+  if(btn.dataset.act==="addsub") return openSubSheet(p);
+  if(btn.dataset.act==="pick"){   // on change juste la sélection, sans effacer ce qui est tapé
+    planPick[p.id] = btn.dataset.sub;
+    card.querySelectorAll(".pl-chip[data-sub]").forEach(c=>c.classList.toggle("on", c===btn));
+    const f = card.querySelector('[data-act="qty"]'); if(f) f.focus();
+    return;
+  }
   if(btn.dataset.act==="log") logFromCard(p, card);
   if(btn.dataset.act==="toggle" && !hasMeasure(p)){
     p.doneAt = p.doneAt ? "" : todayISO();
@@ -1618,7 +1640,28 @@ function logFromCard(p, card){
     v = h>=0 && m>=0 ? h + m/60 : NaN;
   } else v = parseQty(card.querySelector('[data-act="qty"]').value);
   if(!(v>0)){ shake(card.querySelector(".pl-log")); return; }
-  addMeasureLog(p, v, todayKey());
+  addMeasureLog(p, v, todayKey(), curSub(p));
+}
+// ajout rapide d'une sous-action depuis la carte
+function openSubSheet(p){
+  openSheet(`
+    <h3>${ico("plus")} New sub-action</h3>
+    <div class="small">A part of « ${escapeHtml(p.title)} » you want to track, e.g. Shadowing, Tongue twisters. The time you add on it also counts in the goal's total.</div>
+    <label class="fld">Name</label>
+    <input id="sbName" placeholder="e.g. Shadowing" maxlength="40" />
+    <div style="height:14px;"></div>
+    <button class="btn" id="sbSave">Add</button>`);
+  setTimeout(()=>$("#sbName").focus(), 80);
+  const go = ()=>{
+    const name = $("#sbName").value.trim();
+    if(!name){ shake($("#sbName")); return; }
+    if(planSubs(p).some(x=>x.name.toLowerCase()===name.toLowerCase())){ toast("This sub-action already exists"); return; }
+    const id = uid(); p.subs = [...planSubs(p), {id, name}];
+    planPick[p.id] = id;
+    save(); closeSheet(); toast(`« ${name} » added`); renderPlans();
+  };
+  $("#sbSave").addEventListener("click", go);
+  $("#sbName").addEventListener("keydown", e=>{ if(e.key==="Enter") go(); });
 }
 /* ----- Évolution d'un objectif : courbe du total + prévision ----- */
 const dayKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -1642,6 +1685,10 @@ function openPlanStats(id){
       <div class="kpi"><div class="k">Expected finish</div><div class="v">${f.eta ? longDay(f.eta) : "—"}</div><div class="h">${!f.eta ? "Add your time to estimate it" : f.total>=T ? "goal reached" : inDays(f.eta)}</div></div>
       <div class="kpi"><div class="k">Left</div><div class="v">${fmtQty(Math.max(0, T - f.total))} ${u}</div><div class="h">the faster you go, the sooner you finish</div></div>
     </div>
+    ${planSubs(p).length ? `<div class="section-title" style="margin-top:16px;">By sub-action</div>
+      ${[...planSubs(p).map(x=>[x.name, subTotal(p,x.id)]), ["General", subTotal(p,"")]].filter(([n,v],i,a)=>v>0 || i<a.length-1)
+        .map(([n,v])=>`<div class="prog"><div class="head"><span class="name">${escapeHtml(n)}</span><span class="vals">${fmtAmt(p,v)} · ${f.total ? fmtPct(v*100/f.total) : 0}%</span></div>
+          <div class="bar"><span style="width:${f.total ? v*100/f.total : 0}%"></span></div></div>`).join("")}` : ""}
     <div class="section-title" style="margin-top:16px;">Total over time</div>
     <div class="chartwrap" id="msChartWrap"><canvas id="msChart"></canvas><div class="pl-tip" id="msTip"></div></div>
     <div class="chartlegend">
@@ -1781,6 +1828,10 @@ function openPlanSheet(id){
       <input id="plUnit" value="${escapeHtml(p.measure?p.measure.unit:"h")}" placeholder="h" aria-label="Unit" />
     </div>
     <div class="small" style="margin-top:6px;">Add your time each day: the finish date updates by itself and gets closer the more you put in.</div>
+    <label class="fld">Sub-actions (optional)</label>
+    <div id="plSubs">${planSubs(p).map(x=>`<div class="pl-subed" data-sid="${x.id}"><input value="${escapeHtml(x.name)}" maxlength="40" aria-label="Sub-action name" /><button type="button" class="iconbtn" data-del aria-label="Remove">${ico("trash")}</button></div>`).join("")}</div>
+    <button type="button" class="pl-addsub" id="plSubAdd">${ico("plus")} Add a sub-action</button>
+    <div class="small">The time you add on a sub-action also counts in the total. Removing one keeps its time, under « General ».</div>
     </div>
     <div class="small" id="plNoneHint" style="margin-top:2px;">No hours to add: just mark the goal as reached when it's done.</div>
     <div style="height:14px;"></div>
@@ -1798,6 +1849,9 @@ function openPlanSheet(id){
   };
   $$("#plMode button").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.m)));
   setMode(mode);
+  const subRow = () => `<div class="pl-subed" data-sid=""><input value="" maxlength="40" placeholder="e.g. Shadowing" aria-label="Sub-action name" /><button type="button" class="iconbtn" data-del aria-label="Remove">${ico("trash")}</button></div>`;
+  $("#plSubAdd").addEventListener("click",()=>{ $("#plSubs").insertAdjacentHTML("beforeend", subRow()); const l = $$("#plSubs input"); l[l.length-1].focus(); });
+  $("#plSubs").addEventListener("click", e=>{ const d = e.target.closest("[data-del]"); if(d) d.closest(".pl-subed").remove(); });
   $("#plSave").addEventListener("click",()=>{
     const title = $("#plTitle").value.trim();
     if(!title){ shake($("#plTitle")); return; }
@@ -1808,10 +1862,16 @@ function openPlanSheet(id){
       measure = {target, unit:$("#plUnit").value.trim() || "h"};
     }
     const why = $("#plWhy").value.trim();
+    // sous-actions : noms modifiés, nouvelles, retirées (leur temps passe dans « General »)
+    const seen = new Set();
+    const subs = $$("#plSubs .pl-subed").map(r=>({id:r.dataset.sid || uid(), name:r.querySelector("input").value.trim()}))
+      .filter(x=>x.name && !seen.has(x.name.toLowerCase()) && seen.add(x.name.toLowerCase()));
+    const keepIds = new Set(subs.map(x=>x.id));
+    (p.logs||[]).forEach(l=>{ if(l.subId && !keepIds.has(l.subId)) delete l.subId; });
     // passage suivi -> sans suivi : l'objectif repart « en cours » (les heures restent gardées)
     const wasTracked = !isNew && hasMeasure(p);
-    if(isNew) S.plans.push({id:uid(), title, why, measure, logs:[], createdAt:todayISO(), doneAt:""});
-    else { p.title=title; p.why=why; p.measure=measure; p.logs = p.logs || []; }
+    if(isNew) S.plans.push({id:uid(), title, why, measure, logs:[], subs, createdAt:todayISO(), doneAt:""});
+    else { p.title=title; p.why=why; p.measure=measure; p.logs = p.logs || []; p.subs = subs; }
     const q = isNew ? S.plans[S.plans.length-1] : p;
     if(hasMeasure(q)) q.doneAt = planDone(q) ? (q.doneAt || todayISO()) : "";
     else if(wasTracked) q.doneAt = "";
